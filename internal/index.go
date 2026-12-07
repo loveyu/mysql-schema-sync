@@ -86,8 +86,19 @@ var foreignKeyReg = regexp.MustCompile("^CONSTRAINT `(.+)` FOREIGN KEY.+ REFEREN
 // Check约束
 var checkConstraintReg = regexp.MustCompile("^CONSTRAINT `([^`]+)` CHECK \\(\\((.+)\\)\\)")
 
+// InnoDB 仅支持 BTREE 索引，USING BTREE 是默认值，显式与否不影响存储结构与查询行为；
+// 但 SHOW CREATE TABLE 会回显建索引时是否显式书写，不同环境的历史 SQL 习惯会造成
+// 大量文本假差异（每处生成一对无意义的 DROP INDEX + ADD KEY），这里统一剥掉。
+// 注意不剥 USING HASH：MEMORY 表的 HASH 索引与 BTREE 行为不同，属于真实差异。
+var usingBtreeReg = regexp.MustCompile(`(?i)\s+USING\s+BTREE`)
+
+func normalizeUsingBtree(line string) string {
+	return usingBtreeReg.ReplaceAllString(line, "")
+}
+
 func parseDbIndexLine(line string) *DbIndex {
 	line = strings.TrimSpace(line)
+	line = normalizeUsingBtree(line)
 	idx := &DbIndex{
 		SQL:            line,
 		RelationTables: []string{},
