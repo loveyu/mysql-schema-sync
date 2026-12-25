@@ -45,6 +45,9 @@ type Config struct {
 	// OpenReport 生成 HTML 报告后自动使用系统默认程序打开
 	OpenReport bool
 
+	// Quiet 静默冗长调试/SQL查询日志，仅在标准输出打印精简结论与报告路径
+	Quiet bool
+
 	// SingleSchemaChange 生成sql ddl语言每条命令只会进行单个修改操作
 	SingleSchemaChange bool `json:"single_schema_change"`
 }

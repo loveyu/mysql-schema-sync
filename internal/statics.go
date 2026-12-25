@@ -360,22 +360,26 @@ func (s *statics) sendMailNotice(cfg *Config) {
 	// Always generate the full interactive Vue 3 HTML report (even when zero tables changed).
 	reportData := s.buildReportData(cfg, reportPath)
 	reportHTML, err := renderReportHTML(reportData, title)
+	writtenHTML := ""
 	if err != nil {
 		log.Println("render html report failed:", err)
-	} else {
-		_ = writeHTMLResultTo(reportPath, reportHTML)
+	} else if err := writeHTMLResultTo(reportPath, reportHTML); err == nil {
+		writtenHTML = reportPath
 		if cfg.OpenReport {
 			openReportFile(reportPath)
 		}
 	}
 
+	writtenMD := ""
 	if mdPath := resolveMarkdownReportPath(cfg); mdPath != "" {
 		mdContent := renderReportMarkdown(reportData)
-		if mdPath == "-" {
-			fmt.Println(mdContent)
-		} else {
-			_ = writeReportFileAtomic(mdPath, mdContent, "markdown result:")
+		if err := writeReportFileAtomic(mdPath, mdContent, "markdown result:"); err == nil {
+			writtenMD = mdPath
 		}
+	}
+
+	if cfg.Quiet {
+		fmt.Print(formatSummaryText(reportData, writtenHTML, writtenMD))
 	}
 
 	if alterTotal < 1 {
@@ -494,7 +498,7 @@ func writeReportFileAtomic(fp string, str string, logPrefix string) error {
 
 func init() {
 	flag.StringVar(&htmlResultPath, "html", "", "html result file path")
-	flag.StringVar(&mdResultPath, "md", "", "markdown result file path (use 'auto' for default temp path, '-' for stdout)")
+	flag.StringVar(&mdResultPath, "md", "", "markdown result file path (use 'auto' for default temp path)")
 }
 
 var htmlResultPath string

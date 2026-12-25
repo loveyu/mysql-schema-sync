@@ -176,3 +176,56 @@ func formatMarkdownUnifiedDiff(rows []DiffRow) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// formatSummaryText formats a compact CLI summary with report file paths for quick inspection or agent consumption.
+func formatSummaryText(data *ReportData, htmlPath, mdPath string) string {
+	var b strings.Builder
+	m := data.Meta
+	changedTables := m.ChangedTableCount
+	if changedTables == 0 {
+		changedTables = m.ChangedCount
+	}
+
+	fmt.Fprintf(&b, "Source: %s\n", m.Source)
+	fmt.Fprintf(&b, "Dest:   %s\n", m.Dest)
+	fmt.Fprintf(&b, "Result: checked=%d changed=%d(create=%d,alter=%d,drop=%d) unchanged=%d extra_dest=%d sync=%t duration=%s\n",
+		m.CheckedCount, changedTables, m.CreateCount, m.AlterCount, m.DropCount, m.UnchangedCount, m.ExtraDestCount, m.Sync, m.Duration)
+
+	if len(data.Tables) == 0 {
+		b.WriteString("Status: no table change\n")
+	} else {
+		b.WriteString("Tables:\n")
+		for _, tb := range data.Tables {
+			var labels []string
+			for _, tg := range tb.Tags {
+				labels = append(labels, tg.Label)
+			}
+			line := fmt.Sprintf("  - %s [%s]", tb.Name, tb.AlterType)
+			if len(labels) > 0 {
+				line += " tags=" + strings.Join(labels, ",")
+			}
+			if tb.CommentOnly {
+				line += " (comment_only)"
+			}
+			if tb.SyncError != "" {
+				line += " err=" + tb.SyncError
+			}
+			b.WriteString(line + "\n")
+		}
+	}
+
+	if len(data.ExtraDestItems) > 0 {
+		b.WriteString("ExtraDest:\n")
+		for _, item := range data.ExtraDestItems {
+			fmt.Fprintf(&b, "  - %s [%s] %s\n", item.Table, item.Kind, item.Name)
+		}
+	}
+
+	if htmlPath != "" {
+		fmt.Fprintf(&b, "HTML: %s\n", htmlPath)
+	}
+	if mdPath != "" {
+		fmt.Fprintf(&b, "MD:   %s\n", mdPath)
+	}
+	return b.String()
+}

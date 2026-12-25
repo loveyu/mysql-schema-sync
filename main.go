@@ -17,6 +17,7 @@ var drop = flag.Bool("drop", false, "drop fields,index,foreign key only on dest'
 var fieldOrder = flag.Bool("field-order", false, "sync field order (may require table rebuild, affecting performance)")
 var httpAddress = flag.String("http", "", "HTTP service address, eg. :8080")
 var openReport = flag.Bool("open", false, "open generated html report automatically")
+var quiet = flag.Bool("q", false, "quiet mode: suppress verbose logs and print concise summary with report paths")
 
 var source = flag.String("source", "", "sync from, eg: test@(10.10.0.1:3306)/my_online_db_name\nwhen it is not empty,[-conf] while ignore")
 var dest = flag.String("dest", "", "sync to, eg: test@(127.0.0.1:3306)/my_local_db_name")
@@ -52,6 +53,7 @@ func main() {
 	cfg.FieldOrder = *fieldOrder
 	cfg.HTTPAddress = *httpAddress
 	cfg.OpenReport = *openReport
+	cfg.Quiet = *quiet
 	cfg.SingleSchemaChange = *singleSchemaChange
 
 	if len(*mailTo) != 0 && cfg.Email != nil {

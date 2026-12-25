@@ -6,6 +6,7 @@ package internal
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"strings"
 
@@ -13,6 +14,14 @@ import (
 )
 
 func Execute(cfg *Config) {
+	if cfg.Quiet {
+		prevOut := log.Writer()
+		log.SetOutput(io.Discard)
+		defer func() {
+			log.SetOutput(prevOut)
+		}()
+	}
+
 	scs := newStatics(cfg)
 	defer func() {
 		scs.timer.stop()
@@ -30,14 +39,20 @@ func Execute(cfg *Config) {
 	changedTables := make(map[string][]*TableAlterData)
 
 	for _, table := range allTables {
-		xcolor.Green("start checking table %q ...", table)
+		if !cfg.Quiet {
+			xcolor.Green("start checking table %q ...", table)
+		}
 		if !cfg.CheckMatchTables(table) {
-			xcolor.Cyan("table %q skipped by not match", table)
+			if !cfg.Quiet {
+				xcolor.Cyan("table %q skipped by not match", table)
+			}
 			continue
 		}
 
 		if cfg.CheckMatchIgnoreTables(table) {
-			xcolor.Cyan("table %q skipped by ignore", table)
+			if !cfg.Quiet {
+				xcolor.Cyan("table %q skipped by ignore", table)
+			}
 			continue
 		}
 
@@ -47,7 +62,9 @@ func Execute(cfg *Config) {
 		case alterTypeNo:
 			scs.addCheckedTable(table, "unchanged")
 			scs.addExtraDestItems(collectExtraDestItems(table, sd.SchemaDiff, cfg))
-			xcolor.Yellow("table %q not changed", table)
+			if !cfg.Quiet {
+				xcolor.Yellow("table %q not changed", table)
+			}
 			continue
 		case alterTypeDropTable:
 			scs.addCheckedTable(table, "dest_only")
@@ -58,14 +75,18 @@ func Execute(cfg *Config) {
 				Definition: "仅存在于目标库（数据源中不存在该表）",
 				DropSQL:    fmt.Sprintf("DROP TABLE `%s`;", table),
 			}})
-			xcolor.Yellow("table %q skipped, only exists in destination's database", table)
+			if !cfg.Quiet {
+				xcolor.Yellow("table %q skipped, only exists in destination's database", table)
+			}
 			continue
 		default:
 			scs.addCheckedTable(table, "changed")
 			scs.addExtraDestItems(collectExtraDestItems(table, sd.SchemaDiff, cfg))
 		}
 
-		fmt.Printf("\n%s\n\n", sd)
+		if !cfg.Quiet {
+			fmt.Printf("\n%s\n\n", sd)
+		}
 
 		relationTables := sd.SchemaDiff.RelationTables()
 		log.Printf("table %q RelationTables: %q", table, relationTables)

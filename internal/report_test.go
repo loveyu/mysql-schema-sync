@@ -418,3 +418,44 @@ func TestRenderReportMarkdownAndPath(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatSummaryText(t *testing.T) {
+	data := &ReportData{
+		Meta: ReportMeta{
+			Source:            "(dev:3306)/demo_db",
+			Dest:              "(prod:6033)/demo_db",
+			CheckedCount:      10,
+			ChangedCount:      1,
+			ChangedTableCount: 1,
+			AlterCount:        1,
+			UnchangedCount:    8,
+			ExtraDestCount:    1,
+			Duration:          "0.25 s",
+		},
+		Tables: []ReportTableDiff{{
+			Name:        "route_tbl",
+			AlterType:   "alter",
+			CommentOnly: true,
+			Tags:        []RiskTag{{Level: "info", Label: "仅注释变化"}},
+		}},
+		ExtraDestItems: []ExtraDestItem{{
+			Table: "legacy_tbl",
+			Kind:  "table",
+			Name:  "legacy_tbl",
+		}},
+	}
+	summary := formatSummaryText(data, "/tmp/a.html", "/tmp/a.md")
+	for _, want := range []string{
+		"Source: (dev:3306)/demo_db",
+		"Dest:   (prod:6033)/demo_db",
+		"checked=10 changed=1",
+		"route_tbl [alter] tags=仅注释变化 (comment_only)",
+		"legacy_tbl [table] legacy_tbl",
+		"HTML: /tmp/a.html",
+		"MD:   /tmp/a.md",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary missing %q:\n%s", want, summary)
+		}
+	}
+}
