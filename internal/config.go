@@ -2,6 +2,7 @@ package internal
 
 import (
 	"encoding/json"
+	"html"
 	"log"
 	"os"
 	"strings"
@@ -49,7 +50,17 @@ type Config struct {
 }
 
 func (cfg *Config) String() string {
-	ds, _ := json.MarshalIndent(cfg, "  ", "  ")
+	masked := *cfg
+	masked.SourceDSN = dsnShort(cfg.SourceDSN)
+	masked.DestDSN = dsnShort(cfg.DestDSN)
+	if cfg.Email != nil {
+		emailCopy := *cfg.Email
+		if emailCopy.Password != "" {
+			emailCopy.Password = "***"
+		}
+		masked.Email = &emailCopy
+	}
+	ds, _ := json.MarshalIndent(&masked, "  ", "  ")
 	return string(ds)
 }
 
@@ -168,12 +179,12 @@ func (cfg *Config) SendMailFail(errStr string) {
 	}
 	_host, _ := os.Hostname()
 	title := "[mysql-schema-sync][" + _host + "]failed"
-	body := "error:<font color=red>" + errStr + "</font><br/>"
-	body += "host:" + _host + "<br/>"
-	body += "config-file:" + cfg.ConfigPath + "<br/>"
-	body += "dest_dsn:" + dsnShort(cfg.DestDSN) + "<br/>"
+	body := "error:<font color=red>" + html.EscapeString(errStr) + "</font><br/>"
+	body += "host:" + html.EscapeString(_host) + "<br/>"
+	body += "config-file:" + html.EscapeString(cfg.ConfigPath) + "<br/>"
+	body += "dest_dsn:" + html.EscapeString(dsnShort(cfg.DestDSN)) + "<br/>"
 	pwd, _ := os.Getwd()
-	body += "pwd:" + pwd + "<br/>"
+	body += "pwd:" + html.EscapeString(pwd) + "<br/>"
 	cfg.Email.SendMail(title, body)
 }
 

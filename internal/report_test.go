@@ -240,3 +240,115 @@ func TestResolveHTMLReportPath(t *testing.T) {
 		t.Errorf("expected explicit -html path, got %s", p3)
 	}
 }
+
+func TestRemoveTableSchemaConfigWithEngineInColumnOrComment(t *testing.T) {
+	raw := "CREATE TABLE `t_car` (\n" +
+		"  `id` bigint(20) NOT NULL AUTO_INCREMENT,\n" +
+		"  `ENGINE_TYPE` varchar(32) NOT NULL DEFAULT '' COMMENT 'ENGINE 型号',\n" +
+		"  `status` tinyint(4) NOT NULL DEFAULT '1',\n" +
+		"  PRIMARY KEY (`id`),\n" +
+		"  KEY `idx_engine` (`ENGINE_TYPE`)\n" +
+		") ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COMMENT='车辆表'"
+
+	cleaned := RemoveTableSchemaConfig(raw)
+	if !strings.Contains(cleaned, "`ENGINE_TYPE`") || !strings.Contains(cleaned, "`idx_engine`") {
+		t.Fatalf("RemoveTableSchemaConfig truncated table body containing ENGINE: %s", cleaned)
+	}
+	if strings.Contains(cleaned, "ENGINE=InnoDB") {
+		t.Errorf("expected trailing table ENGINE clause to be stripped: %s", cleaned)
+	}
+	parsed := ParseSchema(cleaned)
+	if _, ok := parsed.Fields.Get("status"); !ok {
+		t.Errorf("expected column 'status' after ENGINE_TYPE to be parsed")
+	}
+	if _, ok := parsed.IndexAll["idx_engine"]; !ok {
+		t.Errorf("expected index 'idx_engine' to be parsed")
+	}
+}
+
+func TestFieldInfoStringEscapingAndDefaultGenerated(t *testing.T) {
+	defVal := `O'Brien\path`
+	f := &FieldInfo{
+		ColumnName:    "label",
+		ColumnType:    "varchar(100)",
+		DataType:      "varchar",
+		IsNullAble:    "NO",
+		ColumnDefault: &defVal,
+		Extra:         "DEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+		ColumnComment: "owner's label",
+	}
+	got := f.String()
+	if !strings.Contains(got, `DEFAULT 'O''Brien\\path'`) {
+		t.Errorf("expected escaped default value, got: %s", got)
+	}
+	if strings.Contains(got, "DEFAULT_GENERATED") {
+		t.Errorf("expected MySQL 8 DEFAULT_GENERATED to be stripped, got: %s", got)
+	}
+	if !strings.Contains(got, "ON UPDATE CURRENT_TIMESTAMP") {
+		t.Errorf("expected ON UPDATE CURRENT_TIMESTAMP to be preserved, got: %s", got)
+	}
+}
+
+func TestConfigStringMasksSecrets(t *testing.T) {
+	cfg := &Config{
+		SourceDSN: "user:s@cr@t@(10.0.0.1:3306)/src_db",
+		DestDSN:   "prod:top_secret@(10.0.0.2:3306)/dst_db",
+		Email: &EmailStruct{
+			SMTPHost: "smtp.example.com:465",
+			From:     "bot@example.com",
+			Password: "mail-secret-password",
+		},
+	}
+	out := cfg.String()
+	for _, secret := range []string{"s@cr@t", "top_secret", "mail-secret-password"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("Config.String() leaked secret %q: %s", secret, out)
+		}
+	}
+}
+
+func TestSimpleMatchEscapesRegexMeta(t *testing.T) {
+	if simpleMatch("a.b", "axb") {
+		t.Errorf("expected 'a.b' not to match 'axb'")
+	}
+	if !simpleMatch("order_*", "order_2026") {
+		t.Errorf("expected wildcard 'order_*' to match 'order_2026'")
+	}
+}
+
+func TestMailBodyHTMLStructure(t *testing.T) {
+	in := "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>ok</p></body></html>"
+	out := mailBody(in)
+	if !strings.HasPrefix(out, "<!DOCTYPE html>") {
+		t.Errorf("expected mailBody to preserve leading DOCTYPE, got prefix: %.40s", out)
+	}
+	if !strings.HasSuffix(out, "</html>") {
+		t.Errorf("expected mailBody to preserve trailing </html>, got suffix: %s", out[len(out)-40:])
+	}
+	if strings.Contains(out, "<sTyle") {
+		t.Errorf("expected normalized lowercase <style> tag")
+	}
+}
+
+func TestFieldInfoEqualsNormalizesDefaultGenerated(t *testing.T) {
+	def := "CURRENT_TIMESTAMP"
+	mysql8 := &FieldInfo{
+		ColumnName:    "created_at",
+		ColumnType:    "timestamp",
+		DataType:      "timestamp",
+		IsNullAble:    "NO",
+		ColumnDefault: &def,
+		Extra:         "DEFAULT_GENERATED",
+	}
+	mysql57 := &FieldInfo{
+		ColumnName:    "created_at",
+		ColumnType:    "timestamp",
+		DataType:      "timestamp",
+		IsNullAble:    "NO",
+		ColumnDefault: &def,
+		Extra:         "",
+	}
+	if !mysql8.Equals(mysql57) {
+		t.Errorf("expected MySQL 8 DEFAULT_GENERATED timestamp to equal MySQL 5.7 timestamp")
+	}
+}

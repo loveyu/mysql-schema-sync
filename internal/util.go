@@ -54,7 +54,7 @@ func simpleMatch(patternStr string, str string, msg ...string) bool {
 		log.Println("simple_match:suc,equal", msg, "patternStr:", patternStr, "str:", str)
 		return true
 	}
-	pattern := "^" + strings.ReplaceAll(patternStr, "*", `.*`) + "$"
+	pattern := "^" + strings.ReplaceAll(regexp.QuoteMeta(patternStr), `\*`, `.*`) + "$"
 	match, err := regexp.MatchString(pattern, str)
 	if err != nil {
 		log.Println("simple_match:error", msg, "patternStr:", patternStr, "pattern:", pattern, "str:", str, "err:", err)
@@ -98,6 +98,8 @@ func errString(err error) string {
 	return xcolor.RedString("%s", err.Error())
 }
 
+var integerDisplayWidthReg = regexp.MustCompile(`(?i)^(tinyint|smallint|mediumint|int|bigint)\(\d+\)(\s+.+)?$`)
+
 // normalizeIntegerType removes display width from integer types for MySQL 8.0.19+ compatibility.
 // MySQL 8.0.19+ deprecated display width for integer types (TINYINT, SMALLINT, MEDIUMINT, INT, BIGINT).
 // This function normalizes types like "int(11)" to "int" while preserving modifiers like "unsigned" and "zerofill".
@@ -109,11 +111,7 @@ func errString(err error) string {
 //   - "tinyint(1)" -> "tinyint"
 //   - "varchar(255)" -> "varchar(255)" (unchanged, not an integer type)
 func normalizeIntegerType(columnType string) string {
-	// Pattern matches: (tinyint|smallint|mediumint|int|bigint) followed by optional (digits)
-	// Captures the type name and everything after the display width
-	re := regexp.MustCompile(`(?i)^(tinyint|smallint|mediumint|int|bigint)\(\d+\)(\s+.+)?$`)
-
-	matches := re.FindStringSubmatch(columnType)
+	matches := integerDisplayWidthReg.FindStringSubmatch(columnType)
 	if len(matches) > 0 {
 		// matches[1] is the type name (e.g., "int")
 		// matches[2] is the modifiers (e.g., " unsigned", " zerofill"), may be empty

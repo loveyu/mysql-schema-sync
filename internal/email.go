@@ -21,7 +21,7 @@ type EmailStruct struct {
 }
 
 const tableStyle = `
-<sTyle type='text/css'>
+<style type="text/css">
       table {border-collapse: collapse;border-spacing: 0;}
      .tb_1{border:1px solid #cccccc;table-layout:fixed;word-break:break-all;width: 100%;background:#ffffff;margin-bottom:5px}
      .tb_1 caption{text-align: center;background: #F0F4F6;font-weight: bold;padding-top: 5px;height: 25px;border:1px solid #cccccc;border-bottom:none}
@@ -35,7 +35,7 @@ const tableStyle = `
      .t_c{text-align: center !important;}
      .t_r{text-align: right !important;}
      .t_l{text-align: left !important;}
-</stYle>
+</style>
 `
 
 // SendMail send mail
@@ -93,8 +93,12 @@ func (m *EmailStruct) SendMail(title string, body string) {
 }
 
 func mailBody(body string) string {
-	body = tableStyle + "\n" + body
-	body += "<br/><hr style='border:none;border-top:1px solid #ccc'/>" +
+	footer := "<br/><hr style='border:none;border-top:1px solid #ccc'/>" +
 		"<center>Powered by <a href='" + AppURL + "'>mysql-schema-sync</a>&nbsp;" + Version + "</center>"
-	return body
+
+	if strings.Contains(body, "</head>") && strings.Contains(body, "</body>") {
+		out := strings.Replace(body, "</head>", tableStyle+"\n</head>", 1)
+		return strings.Replace(out, "</body>", footer+"\n</body>", 1)
+	}
+	return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" + tableStyle + "</head><body>" + body + footer + "</body></html>"
 }

@@ -3,6 +3,7 @@ package internal
 import (
 	"bytes"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/xanygo/anygo/ds/xmap"
@@ -62,6 +63,7 @@ func (mys *MySchema) RelationTables() []string {
 	for tb := range tbs {
 		tables = append(tables, tb)
 	}
+	sort.Strings(tables)
 	return tables
 }
 
@@ -86,11 +88,17 @@ func ParseSchema(schema string) *MySchema {
 		switch line[0] {
 		case '`':
 			index := strings.Index(line[1:], "`")
+			if index < 0 {
+				continue
+			}
 			name := line[1 : index+1]
 			mys.Fields.Set(name, line)
 
 		case '"':
 			index := strings.Index(line[1:], "\"")
+			if index < 0 {
+				continue
+			}
 			name := line[1 : index+1]
 			mys.Fields.Set(name, line)
 

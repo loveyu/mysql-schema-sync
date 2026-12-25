@@ -20,6 +20,10 @@ func Execute(cfg *Config) {
 	}()
 
 	sc := NewSchemaSync(cfg)
+	defer func() {
+		_ = sc.SourceDb.Close()
+		_ = sc.DestDb.Close()
+	}()
 	allTables := sc.AllDBTables()
 	// log.Println("source db table total:", len(allTables))
 

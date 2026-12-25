@@ -2,13 +2,15 @@ package internal
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql" // mysql driver
+	mysqlDriver "github.com/go-sql-driver/mysql" // mysql driver
 	"github.com/xanygo/anygo/cli/xcolor"
 )
 
@@ -63,20 +65,22 @@ func (f *FieldInfo) String() string {
 		upperDefault := strings.ToUpper(defaultValue)
 
 		// Special keywords that don't need quotes
-		if upperDefault == "CURRENT_TIMESTAMP" || upperDefault == "NULL" {
+		if upperDefault == "CURRENT_TIMESTAMP" || upperDefault == "NULL" || strings.HasPrefix(upperDefault, "CURRENT_TIMESTAMP(") {
 			parts = append(parts, fmt.Sprintf("DEFAULT %s", upperDefault))
 		} else if f.needsQuotedDefault() {
-			// String types need quotes
-			parts = append(parts, fmt.Sprintf("DEFAULT '%s'", defaultValue))
+			// Escape backslashes and single quotes in string defaults to keep DDL syntactically valid.
+			escapedDefault := strings.ReplaceAll(defaultValue, `\`, `\\`)
+			escapedDefault = strings.ReplaceAll(escapedDefault, "'", "''")
+			parts = append(parts, fmt.Sprintf("DEFAULT '%s'", escapedDefault))
 		} else {
 			// Numeric types don't need quotes
 			parts = append(parts, fmt.Sprintf("DEFAULT %s", defaultValue))
 		}
 	}
 
-	// Extra
-	if f.Extra != "" {
-		parts = append(parts, strings.ToUpper(f.Extra))
+	// Extra (strip MySQL 8.0-only DEFAULT_GENERATED token to stay compatible with MySQL 5.7 targets)
+	if extra := normalizeFieldExtra(f.Extra); extra != "" {
+		parts = append(parts, extra)
 	}
 
 	// Comment
@@ -95,12 +99,12 @@ func (f *FieldInfo) Equals(other *FieldInfo) bool {
 		return f == other
 	}
 
-	// Compare basic properties
+	// Compare basic properties (normalize Extra so MySQL 8.0 DEFAULT_GENERATED equals MySQL 5.7 empty Extra)
 	if f.ColumnName != other.ColumnName ||
 		f.IsNullAble != other.IsNullAble ||
 		f.DataType != other.DataType ||
 		f.ColumnComment != other.ColumnComment ||
-		f.Extra != other.Extra {
+		normalizeFieldExtra(f.Extra) != normalizeFieldExtra(other.Extra) {
 		return false
 	}
 
@@ -199,17 +203,44 @@ type MyDb struct {
 func NewMyDb(dsn string, dbType dbType) *MyDb {
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {
-		panic(fmt.Sprintf("connected to db [%s] failed,err=%s", dsn, err))
+		panic(fmt.Sprintf("connected to db [%s] failed,err=%s", dsnShort(dsn), err))
 	}
 	dbName, err := getDatabaseName(db)
 	if err != nil {
-		panic(fmt.Sprintf("get database name failed,err=%s", err))
+		_ = db.Close()
+		panic(fmt.Sprintf("get database name [%s] failed,err=%s", dsnShort(dsn), err))
 	}
 	return &MyDb{
 		sqlDB:  db,
 		dbType: dbType,
 		dbName: dbName,
 	}
+}
+
+// Close releases underlying database connections.
+func (db *MyDb) Close() error {
+	if db == nil || db.sqlDB == nil {
+		return nil
+	}
+	return db.sqlDB.Close()
+}
+
+var defaultGeneratedExtraReg = regexp.MustCompile(`(?i)\bDEFAULT_GENERATED\b`)
+
+func normalizeFieldExtra(extra string) string {
+	cleaned := defaultGeneratedExtraReg.ReplaceAllString(extra, "")
+	return strings.ToUpper(strings.Join(strings.Fields(cleaned), " "))
+}
+
+func isMySQLTableNotExistErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var mysqlErr *mysqlDriver.MySQLError
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number == 1146
+	}
+	return strings.Contains(err.Error(), "Error 1146") || strings.Contains(strings.ToLower(err.Error()), "doesn't exist")
 }
 
 // getDatabaseName extracts database name from the current database connection
@@ -258,6 +289,9 @@ func (db *MyDb) GetTableNames() []string {
 			tables = append(tables, valObj["Name"].(string))
 		}
 	}
+	if err := rs.Err(); err != nil {
+		panic("show tables iteration failed:" + err.Error())
+	}
 	return tables
 }
 
@@ -265,7 +299,10 @@ func (db *MyDb) GetTableNames() []string {
 func (db *MyDb) GetTableSchema(name string) (schema string) {
 	rs, err := db.Query(fmt.Sprintf("show create table `%s`", name))
 	if err != nil {
-		return
+		if isMySQLTableNotExistErr(err) {
+			return ""
+		}
+		panic(fmt.Sprintf("get table %s 's schema failed, %s", name, err))
 	}
 	defer rs.Close()
 	for rs.Next() {
@@ -273,6 +310,9 @@ func (db *MyDb) GetTableSchema(name string) (schema string) {
 		if err := rs.Scan(&vname, &schema); err != nil {
 			panic(fmt.Sprintf("get table %s 's schema failed, %s", name, err))
 		}
+	}
+	if err := rs.Err(); err != nil {
+		panic(fmt.Sprintf("get table %s 's schema iteration failed, %s", name, err))
 	}
 	return
 }
@@ -383,4 +423,22 @@ func (db *MyDb) Query(query string, args ...any) (rows *sql.Rows, err error) {
 		log.Output(3, txt)
 	}()
 	return db.sqlDB.Query(query, args...)
+}
+
+// Exec executes DDL/DML statements without opening a result set cursor.
+func (db *MyDb) Exec(query string, args ...any) (res sql.Result, err error) {
+	txt := fmt.Sprintf("[%-6s: %s] [Exec]  Start SQL=%s Args=%s\n",
+		db.dbType,
+		db.dbName,
+		xcolor.GreenString("%s", strings.TrimSpace(query)),
+		xcolor.GreenString("%v", args),
+	)
+	log.Output(2, txt)
+	start := time.Now()
+	defer func() {
+		cost := time.Since(start)
+		txt = fmt.Sprintf("[%-6s: %s] [Exec]  End   Cost=%s Err=%s\n", db.dbType, db.dbName, cost.String(), errString(err))
+		log.Output(3, txt)
+	}()
+	return db.sqlDB.Exec(query, args...)
 }

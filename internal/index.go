@@ -116,7 +116,19 @@ func parseDbIndexLine(line string) *DbIndex {
 	if indexReg.MatchString(line) {
 		arr := strings.Split(line, "`")
 		idx.IndexType = indexTypeIndex
-		idx.Name = arr[1]
+		if len(arr) >= 2 {
+			idx.Name = arr[1]
+			return idx
+		}
+		// Fallback for unquoted index names such as `KEY idx_e (e)`
+		if fields := strings.Fields(line); len(fields) >= 2 {
+			for i := 0; i < len(fields)-1; i++ {
+				if strings.EqualFold(fields[i], "KEY") {
+					idx.Name = strings.Trim(fields[i+1], "`\"(")
+					return idx
+				}
+			}
+		}
 		return idx
 	}
 

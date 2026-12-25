@@ -3,7 +3,9 @@ package internal
 import (
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/xanygo/anygo/cli/xcolor"
@@ -53,10 +55,19 @@ func (sc *SchemaSync) AllDBTables() []string {
 	return tables
 }
 
+var tableEngineSuffixReg = regexp.MustCompile(`(?i)\n\)\s*ENGINE\b[\s\S]*$`)
+
 // RemoveTableSchemaConfig 删除表创建引擎信息，编码信息，分区信息，已修复同步表结构遇到分区表异常退出问题，
-// 对于分区表，只会同步字段，索引，主键，外键的变更
+// 对于分区表，只会同步字段，索引，主键，外键的变更。
+// 仅裁剪表定义最末行 `) ENGINE=...` 及后续表选项，避免误截断列名或注释中包含 `ENGINE` 的建表语句。
 func RemoveTableSchemaConfig(schema string) string {
-	return strings.Split(schema, "ENGINE")[0]
+	if loc := tableEngineSuffixReg.FindStringIndex(schema); loc != nil {
+		return schema[:loc[0]] + "\n)"
+	}
+	if idx := strings.LastIndex(schema, "\n)"); idx >= 0 {
+		return schema[:idx+2]
+	}
+	return schema
 }
 
 func (sc *SchemaSync) getAlterDataByTable(table string, cfg *Config) *TableAlterData {
@@ -303,8 +314,15 @@ func (sc *SchemaSync) getSchemaDiff(alter *TableAlterData) []string {
 
 	// 多余的字段暂不删除
 
-	// 比对索引
-	for indexName, idx := range sourceMyS.IndexAll {
+	// 比对索引（按键排序保证生成 DDL 顺序确定）
+	sourceIndexNames := make([]string, 0, len(sourceMyS.IndexAll))
+	for indexName := range sourceMyS.IndexAll {
+		sourceIndexNames = append(sourceIndexNames, indexName)
+	}
+	sort.Strings(sourceIndexNames)
+
+	for _, indexName := range sourceIndexNames {
+		idx := sourceMyS.IndexAll[indexName]
 		if sc.Config.IsIgnoreIndex(table, indexName) {
 			log.Printf("ignore index %s.%s", table, indexName)
 			continue
@@ -330,7 +348,14 @@ func (sc *SchemaSync) getSchemaDiff(alter *TableAlterData) []string {
 
 	// drop index
 	if sc.Config.Drop {
-		for indexName, dIdx := range destMyS.IndexAll {
+		destIndexNames := make([]string, 0, len(destMyS.IndexAll))
+		for indexName := range destMyS.IndexAll {
+			destIndexNames = append(destIndexNames, indexName)
+		}
+		sort.Strings(destIndexNames)
+
+		for _, indexName := range destIndexNames {
+			dIdx := destMyS.IndexAll[indexName]
 			if sc.Config.IsIgnoreIndex(table, indexName) {
 				log.Printf("ignore index %s.%s", table, indexName)
 				continue
@@ -349,8 +374,15 @@ func (sc *SchemaSync) getSchemaDiff(alter *TableAlterData) []string {
 		}
 	}
 
-	// 比对外键
-	for foreignName, idx := range sourceMyS.ForeignAll {
+	// 比对外键（按键排序保证顺序确定）
+	sourceForeignNames := make([]string, 0, len(sourceMyS.ForeignAll))
+	for foreignName := range sourceMyS.ForeignAll {
+		sourceForeignNames = append(sourceForeignNames, foreignName)
+	}
+	sort.Strings(sourceForeignNames)
+
+	for _, foreignName := range sourceForeignNames {
+		idx := sourceMyS.ForeignAll[foreignName]
 		if sc.Config.IsIgnoreForeignKey(table, foreignName) {
 			log.Printf("ignore foreignName %s.%s", table, foreignName)
 			continue
@@ -376,7 +408,14 @@ func (sc *SchemaSync) getSchemaDiff(alter *TableAlterData) []string {
 
 	// drop 外键
 	if sc.Config.Drop {
-		for foreignName, dIdx := range destMyS.ForeignAll {
+		destForeignNames := make([]string, 0, len(destMyS.ForeignAll))
+		for foreignName := range destMyS.ForeignAll {
+			destForeignNames = append(destForeignNames, foreignName)
+		}
+		sort.Strings(destForeignNames)
+
+		for _, foreignName := range destForeignNames {
+			dIdx := destMyS.ForeignAll[foreignName]
 			if sc.Config.IsIgnoreForeignKey(table, foreignName) {
 				log.Printf("ignore foreignName %s.%s", table, foreignName)
 				continue
@@ -408,37 +447,21 @@ func (sc *SchemaSync) SyncSQL4Dest(sqlStr string, sqls []string) error {
 		return nil
 	}
 	t := newMyTimer()
-	ret, err := sc.DestDb.Query(sqlStr)
+	_, err := sc.DestDb.Exec(sqlStr)
 
-	defer func() {
-		if ret != nil {
-			err := ret.Close()
-			if err != nil {
-				log.Println("close ret error:", errString(err))
-				return
-			}
-		}
-	}()
-
-	// how to enable allowMultiQueries?
+	// When multi-statement execution is disabled on the DSN, fall back to executing each DDL statement sequentially.
 	if err != nil && len(sqls) > 1 {
 		log.Println("Exec_mut_query failed, err=", errString(err), ", now try exec SQLs foreach")
-		tx, errTx := sc.DestDb.sqlDB.Begin()
-		if errTx != nil {
-			log.Println("db.Begin failed", errString(err))
-			return errTx
-		}
-		for _, sql := range sqls {
-			ret, err = tx.Query(sql)
-			log.Println("query_one:[", sql, "]", errString(err))
+		for _, stmt := range sqls {
+			stmt = strings.TrimSpace(stmt)
+			if len(stmt) == 0 {
+				continue
+			}
+			_, err = sc.DestDb.Exec(stmt)
+			log.Println("exec_one:[", stmt, "]", errString(err))
 			if err != nil {
 				break
 			}
-		}
-		if err == nil {
-			err = tx.Commit()
-		} else {
-			_ = tx.Rollback()
 		}
 	}
 	t.stop()
@@ -447,7 +470,5 @@ func (sc *SchemaSync) SyncSQL4Dest(sqlStr string, sqls []string) error {
 		return err
 	}
 	log.Println("EXEC_SQL_SUCCESS, used:", t.usedSecond())
-	cl, err := ret.Columns()
-	log.Println("EXEC_SQL_RET:", cl, err)
-	return err
+	return nil
 }

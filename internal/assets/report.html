@@ -298,7 +298,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
 .raw-col h4 { margin: 0 0 6px; font-size: 12px; color: var(--text-secondary); }
 
 /* Extra Dest: Desktop Table + Mobile Cards */
-.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; table-layout: fixed; }
 .data-table th, .data-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
 .data-table th { background: var(--surface-muted); color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
 .data-table code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
@@ -307,7 +307,8 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
   background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: 8px;
   padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
 }
-.extra-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.extra-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.extra-card-title { font-family: var(--mono); font-weight: 700; font-size: 13px; min-width: 0; flex: 1; overflow-wrap: anywhere; word-break: normal; color: var(--text); }
 .extra-card-row { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .extra-card-row code { font-family: var(--mono); color: var(--text); }
 .extra-sql-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; }
@@ -450,7 +451,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
     <!-- Left Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-head">
-        <input class="search-input" v-model.trim="keyword" placeholder="搜索表名..." />
+        <input class="search-input" v-model.trim="keyword" placeholder="搜索表名..." aria-label="搜索表名" />
         <div class="filter-pills">
           <button class="pill" :class="{ active: typeFilter === 'all' }" @click="typeFilter = 'all'">全部 ({{ tables.length }})</button>
           <button v-if="meta.create_count" class="pill" :class="{ active: typeFilter === 'create' }" @click="typeFilter = 'create'">新建 ({{ meta.create_count }})</button>
@@ -469,7 +470,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
       </div>
       <div class="sidebar-list">
         <div v-for="tb in filteredTables" :key="tb.index" class="nav-item" @click="scrollToTable(tb.index)">
-          <input type="checkbox" :checked="selectedSet[tb.index]" @click.stop="toggleSelect(tb.index)" />
+          <input type="checkbox" :checked="selectedSet[tb.index]" :aria-label="'选择表 ' + tb.name" @click.stop="toggleSelect(tb.index)" />
           <span class="type-dot" :class="'type-' + tb.alter_type">{{ typeShort(tb.alter_type) }}</span>
           <span class="nav-name" :title="tb.name">{{ tb.name }}</span>
           <span v-if="tb.has_danger" class="risk-pip risk-danger" title="含高危操作"></span>
@@ -508,7 +509,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
       <article v-for="tb in filteredTables" :key="tb.index" :id="'card-' + tb.index" class="table-card">
         <div class="table-card-head">
           <div class="table-title-wrap">
-            <input type="checkbox" :checked="selectedSet[tb.index]" @change="toggleSelect(tb.index)" />
+            <input type="checkbox" :checked="selectedSet[tb.index]" :aria-label="'勾选上线表 ' + tb.name" @change="toggleSelect(tb.index)" />
             <span class="badge badge-neutral">#{{ tb.index }}</span>
             <span class="table-name">{{ tb.name }}</span>
             <span class="badge" :class="alterTypeBadgeClass(tb.alter_type)">{{ alterTypeLabel(tb.alter_type) }}</span>
@@ -680,6 +681,13 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
       <!-- Desktop Table -->
       <div class="diff-wrap extra-table-wrap">
         <table class="data-table">
+          <colgroup>
+            <col style="width: 22%;">
+            <col style="width: 76px;">
+            <col style="width: 18%;">
+            <col style="width: 26%;">
+            <col style="width: 34%;">
+          </colgroup>
           <thead>
             <tr>
               <th>表名</th>
@@ -691,13 +699,13 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
           </thead>
           <tbody>
             <tr v-for="(item, idx) in extraDestItems" :key="idx">
-              <td style="white-space: nowrap;"><code>{{ item.table }}</code></td>
+              <td><code>{{ item.table }}</code></td>
               <td style="white-space: nowrap;"><span class="badge badge-warn">{{ extraKindLabel(item.kind) }}</span></td>
               <td><code>{{ item.name }}</code></td>
               <td><code>{{ item.definition || '-' }}</code></td>
               <td>
                 <div style="display: flex; align-items: flex-start; gap: 8px;">
-                  <code style="flex: 1;">{{ item.drop_sql }}</code>
+                  <code style="flex: 1; min-width: 0;">{{ item.drop_sql }}</code>
                   <button class="btn btn-sm" @click="copyText(item.drop_sql, '已复制参考 SQL')">复制</button>
                 </div>
               </td>
@@ -709,7 +717,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
       <div class="extra-card-list">
         <div v-for="(item, idx) in extraDestItems" :key="idx" class="extra-card">
           <div class="extra-card-head">
-            <code style="font-weight: 700; font-size: 13px;">{{ item.table }}</code>
+            <code class="extra-card-title">{{ item.table }}</code>
             <span class="badge badge-warn">{{ extraKindLabel(item.kind) }}</span>
           </div>
           <div class="extra-card-row">对象：<code>{{ item.name }}</code></div>
@@ -748,7 +756,7 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
 <script>/*__VUE3_RUNTIME__*/</script>
 <script>
 (function () {
-  const { createApp, ref, reactive, computed, onMounted } = Vue;
+  const { createApp, ref, reactive, computed, onMounted, onUnmounted } = Vue;
   const rawEl = document.getElementById('report-data');
   const report = JSON.parse(rawEl ? rawEl.textContent : '{}');
 
@@ -770,6 +778,9 @@ input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
       onMounted(() => {
         applyTheme(theme.value);
         window.addEventListener('resize', onResize);
+      });
+      onUnmounted(() => {
+        window.removeEventListener('resize', onResize);
       });
       const toggleTheme = () => {
         theme.value = theme.value === 'dark' ? 'light' : 'dark';
