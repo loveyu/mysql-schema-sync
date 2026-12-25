@@ -363,9 +363,18 @@ func (s *statics) sendMailNotice(cfg *Config) {
 	if err != nil {
 		log.Println("render html report failed:", err)
 	} else {
-		writeHTMLResultTo(reportPath, reportHTML)
+		_ = writeHTMLResultTo(reportPath, reportHTML)
 		if cfg.OpenReport {
 			openReportFile(reportPath)
+		}
+	}
+
+	if mdPath := resolveMarkdownReportPath(cfg); mdPath != "" {
+		mdContent := renderReportMarkdown(reportData)
+		if mdPath == "-" {
+			fmt.Println(mdContent)
+		} else {
+			_ = writeReportFileAtomic(mdPath, mdContent, "markdown result:")
 		}
 	}
 
@@ -444,10 +453,14 @@ func startWebServer(addr string, reportPath string) {
 // writeHTMLResultTo writes the report atomically with 0600 permissions to avoid world-readable leaks
 // and symlink overwrite attacks in shared temporary directories.
 func writeHTMLResultTo(fp string, str string) error {
+	return writeReportFileAtomic(fp, str, "html result:")
+}
+
+func writeReportFileAtomic(fp string, str string, logPrefix string) error {
 	dir := filepath.Dir(fp)
 	tmpFile, err := os.CreateTemp(dir, ".mysql-schema-sync-*.tmp")
 	if err != nil {
-		log.Println("html result:", fp, err)
+		log.Println(logPrefix, fp, err)
 		return err
 	}
 	tmpPath := tmpFile.Name()
@@ -457,30 +470,32 @@ func writeHTMLResultTo(fp string, str string) error {
 	}
 	if err := tmpFile.Chmod(0600); err != nil {
 		cleanup()
-		log.Println("html result:", fp, err)
+		log.Println(logPrefix, fp, err)
 		return err
 	}
 	if _, err := tmpFile.WriteString(str); err != nil {
 		cleanup()
-		log.Println("html result:", fp, err)
+		log.Println(logPrefix, fp, err)
 		return err
 	}
 	if err := tmpFile.Close(); err != nil {
 		_ = os.Remove(tmpPath)
-		log.Println("html result:", fp, err)
+		log.Println(logPrefix, fp, err)
 		return err
 	}
 	if err := os.Rename(tmpPath, fp); err != nil {
 		_ = os.Remove(tmpPath)
-		log.Println("html result:", fp, err)
+		log.Println(logPrefix, fp, err)
 		return err
 	}
-	log.Println("html result:", fp, nil)
+	log.Println(logPrefix, fp, nil)
 	return nil
 }
 
 func init() {
 	flag.StringVar(&htmlResultPath, "html", "", "html result file path")
+	flag.StringVar(&mdResultPath, "md", "", "markdown result file path (use 'auto' for default temp path, '-' for stdout)")
 }
 
 var htmlResultPath string
+var mdResultPath string

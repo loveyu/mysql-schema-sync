@@ -352,3 +352,69 @@ func TestFieldInfoEqualsNormalizesDefaultGenerated(t *testing.T) {
 		t.Errorf("expected MySQL 8 DEFAULT_GENERATED timestamp to equal MySQL 5.7 timestamp")
 	}
 }
+
+func TestRenderReportMarkdownAndPath(t *testing.T) {
+	oldMD := mdResultPath
+	defer func() { mdResultPath = oldMD }()
+
+	mdResultPath = "auto"
+	p := resolveMarkdownReportPath(&Config{ConfigPath: "/tmp/zuzuche_ccc_db.json"})
+	if !strings.HasSuffix(p, "mysql-schema-sync_zuzuche_ccc_db.md") {
+		t.Errorf("unexpected auto markdown path: %s", p)
+	}
+
+	data := &ReportData{
+		Meta: ReportMeta{
+			Source:            "(dev:3306)/demo_db",
+			Dest:              "(prod:6033)/demo_db",
+			DestDB:            "demo_db",
+			StartTime:         "2026-12-25 18:00:00",
+			EndTime:           "2026-12-25 18:00:01",
+			Duration:          "0.200 s",
+			CheckedCount:      3,
+			ChangedCount:      1,
+			ChangedTableCount: 1,
+			AlterCount:        1,
+			UnchangedCount:    1,
+			ExtraDestCount:    1,
+		},
+		CheckedTables: []CheckedTableItem{
+			{Name: "t_ok", Status: "unchanged"},
+			{Name: "t_change", Status: "changed"},
+		},
+		Tables: []ReportTableDiff{{
+			Index:      1,
+			Name:       "t_change",
+			AlterType:  "alter",
+			SyncStatus: "preview",
+			SQLs:       []string{"ALTER TABLE `t_change` ADD `c` int NOT NULL DEFAULT 0;"},
+			Tags:       []RiskTag{{Level: "warn", Label: "NULL → NOT NULL", Detail: "a|b 管道测试"}},
+			DiffRows: []DiffRow{
+				{Type: "equal", SourceText: "CREATE TABLE `t_change` ("},
+				{Type: "add", SourceText: "  `c` int NOT NULL DEFAULT '0'"},
+			},
+		}},
+		ExtraDestItems: []ExtraDestItem{{
+			Table:   "t_legacy",
+			Kind:    "table",
+			Name:    "t_legacy",
+			DropSQL: "DROP TABLE `t_legacy`;",
+		}},
+	}
+
+	md := renderReportMarkdown(data)
+	for _, want := range []string{
+		"# MySQL Schema 差异报告：demo_db",
+		"```sql",
+		"ALTER TABLE `t_change` ADD `c` int NOT NULL DEFAULT 0;",
+		"```diff",
+		"+   `c` int NOT NULL DEFAULT '0'",
+		"## 3. 目标库多出项",
+		"`t_legacy`",
+		"`t_ok`",
+	} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown report missing expected content %q", want)
+		}
+	}
+}

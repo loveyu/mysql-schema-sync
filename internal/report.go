@@ -678,12 +678,27 @@ func resolveHTMLReportPath(cfg *Config) string {
 	if len(strings.TrimSpace(htmlResultPath)) > 0 {
 		return strings.TrimSpace(htmlResultPath)
 	}
+	return defaultReportPath(cfg, ".html")
+}
+
+// resolveMarkdownReportPath returns the target path for -md export ("auto" derives a temp path, "-" prints to stdout).
+func resolveMarkdownReportPath(cfg *Config) string {
+	p := strings.TrimSpace(mdResultPath)
+	if p == "" {
+		return ""
+	}
+	if strings.EqualFold(p, "auto") {
+		return defaultReportPath(cfg, ".md")
+	}
+	return p
+}
+
+func defaultReportPath(cfg *Config, ext string) string {
 	name := "last"
 	if cfg != nil {
 		if cfg.ConfigPath != "" {
 			base := filepath.Base(cfg.ConfigPath)
-			ext := filepath.Ext(base)
-			base = strings.TrimSuffix(base, ext)
+			base = strings.TrimSuffix(base, filepath.Ext(base))
 			base = unsafeFilenameReg.ReplaceAllString(base, "_")
 			if base != "" {
 				name = base
@@ -692,7 +707,7 @@ func resolveHTMLReportPath(cfg *Config) string {
 			name = unsafeFilenameReg.ReplaceAllString(db, "_")
 		}
 	}
-	return filepath.Join(os.TempDir(), fmt.Sprintf("mysql-schema-sync_%s.html", name))
+	return filepath.Join(os.TempDir(), fmt.Sprintf("mysql-schema-sync_%s%s", name, ext))
 }
 
 // openReportFile opens the generated HTML report using the system browser / opener command.
