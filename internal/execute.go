@@ -41,12 +41,24 @@ func Execute(cfg *Config) {
 
 		switch sd.Type {
 		case alterTypeNo:
+			scs.addCheckedTable(table, "unchanged")
+			scs.addExtraDestItems(collectExtraDestItems(table, sd.SchemaDiff, cfg))
 			xcolor.Yellow("table %q not changed", table)
 			continue
 		case alterTypeDropTable:
+			scs.addCheckedTable(table, "dest_only")
+			scs.addExtraDestItems([]ExtraDestItem{{
+				Table:      table,
+				Kind:       "table",
+				Name:       table,
+				Definition: "仅存在于目标库（数据源中不存在该表）",
+				DropSQL:    fmt.Sprintf("DROP TABLE `%s`;", table),
+			}})
 			xcolor.Yellow("table %q skipped, only exists in destination's database", table)
 			continue
 		default:
+			scs.addCheckedTable(table, "changed")
+			scs.addExtraDestItems(collectExtraDestItems(table, sd.SchemaDiff, cfg))
 		}
 
 		fmt.Printf("\n%s\n\n", sd)

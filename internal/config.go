@@ -41,6 +41,9 @@ type Config struct {
 	// HTTPAddress 生成站点报告的地址，如 :8080
 	HTTPAddress string
 
+	// OpenReport 生成 HTML 报告后自动使用系统默认程序打开
+	OpenReport bool
+
 	// SingleSchemaChange 生成sql ddl语言每条命令只会进行单个修改操作
 	SingleSchemaChange bool `json:"single_schema_change"`
 }
@@ -168,7 +171,7 @@ func (cfg *Config) SendMailFail(errStr string) {
 	body := "error:<font color=red>" + errStr + "</font><br/>"
 	body += "host:" + _host + "<br/>"
 	body += "config-file:" + cfg.ConfigPath + "<br/>"
-	body += "dest_dsn:" + cfg.DestDSN + "<br/>"
+	body += "dest_dsn:" + dsnShort(cfg.DestDSN) + "<br/>"
 	pwd, _ := os.Getwd()
 	body += "pwd:" + pwd + "<br/>"
 	cfg.Email.SendMail(title, body)

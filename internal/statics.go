@@ -8,14 +8,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type statics struct {
-	timer  *myTimer
-	Config *Config
-	tables []*tableStatics
+	timer          *myTimer
+	Config         *Config
+	tables         []*tableStatics
+	checkedTables  []CheckedTableItem
+	extraDestItems []ExtraDestItem
 }
 
 type tableStatics struct {
@@ -28,10 +32,26 @@ type tableStatics struct {
 
 func newStatics(cfg *Config) *statics {
 	return &statics{
-		timer:  newMyTimer(),
-		tables: make([]*tableStatics, 0),
-		Config: cfg,
+		timer:          newMyTimer(),
+		tables:         make([]*tableStatics, 0),
+		checkedTables:  make([]CheckedTableItem, 0),
+		extraDestItems: make([]ExtraDestItem, 0),
+		Config:         cfg,
 	}
+}
+
+func (s *statics) addCheckedTable(name, status string) {
+	s.checkedTables = append(s.checkedTables, CheckedTableItem{
+		Name:   name,
+		Status: status,
+	})
+}
+
+func (s *statics) addExtraDestItems(items []ExtraDestItem) {
+	if len(items) == 0 {
+		return
+	}
+	s.extraDestItems = append(s.extraDestItems, items...)
 }
 
 func (s *statics) newTableStatics(table string, sd *TableAlterData, index int) *tableStatics {
@@ -55,6 +75,164 @@ func (s *statics) newTableStatics(table string, sd *TableAlterData, index int) *
 	return ts
 }
 
+// buildReportData assembles the structured JSON payload for the interactive Vue 3 HTML report.
+func (s *statics) buildReportData(cfg *Config, reportPath string) *ReportData {
+	hostName, _ := os.Hostname()
+
+	// Sort changed tables stably by table name for deterministic rendering.
+	sortedTables := make([]*tableStatics, len(s.tables))
+	copy(sortedTables, s.tables)
+	sort.SliceStable(sortedTables, func(i, j int) bool {
+		return sortedTables[i].table < sortedTables[j].table
+	})
+
+	sortedChecked := make([]CheckedTableItem, len(s.checkedTables))
+	copy(sortedChecked, s.checkedTables)
+	sort.SliceStable(sortedChecked, func(i, j int) bool {
+		return sortedChecked[i].Name < sortedChecked[j].Name
+	})
+
+	sortedExtra := make([]ExtraDestItem, len(s.extraDestItems))
+	copy(sortedExtra, s.extraDestItems)
+	sort.SliceStable(sortedExtra, func(i, j int) bool {
+		if sortedExtra[i].Table != sortedExtra[j].Table {
+			return sortedExtra[i].Table < sortedExtra[j].Table
+		}
+		if sortedExtra[i].Kind != sortedExtra[j].Kind {
+			return sortedExtra[i].Kind < sortedExtra[j].Kind
+		}
+		return sortedExtra[i].Name < sortedExtra[j].Name
+	})
+
+	unchangedCount := 0
+	for _, ct := range sortedChecked {
+		if ct.Status == "unchanged" {
+			unchangedCount++
+		}
+	}
+
+	var createCount, alterCount, dropCount int
+	changedTableSet := make(map[string]struct{}, len(sortedTables))
+	reportTables := make([]ReportTableDiff, 0, len(sortedTables))
+	for idx, tb := range sortedTables {
+		changedTableSet[tb.table] = struct{}{}
+		alterTypeStr := tb.alter.Type.String()
+		switch tb.alter.Type {
+		case alterTypeCreate:
+			createCount++
+		case alterTypeAlter:
+			alterCount++
+		case alterTypeDropTable:
+			dropCount++
+		}
+
+		syncStatus := "preview"
+		syncErr := ""
+		if cfg.Sync {
+			if tb.alterRet == nil {
+				syncStatus = "success"
+			} else {
+				syncStatus = "failed"
+				syncErr = tb.alterRet.Error()
+			}
+		}
+
+		var srcRaw, dstRaw string
+		var relTables []string
+		if tb.alter.SchemaDiff != nil {
+			if tb.alter.SchemaDiff.Source != nil {
+				srcRaw = tb.alter.SchemaDiff.Source.SchemaRaw
+			}
+			if tb.alter.SchemaDiff.Dest != nil {
+				dstRaw = tb.alter.SchemaDiff.Dest.SchemaRaw
+			}
+			relTables = tb.alter.SchemaDiff.RelationTables()
+		}
+
+		tags, commentOnly := analyzeTableRiskTags(tb.alter, cfg)
+		hasWarn, hasDanger := false, false
+		for _, tg := range tags {
+			if tg.Level == "warn" {
+				hasWarn = true
+			}
+			if tg.Level == "danger" {
+				hasDanger = true
+			}
+		}
+
+		cleanSQLs := make([]string, 0, len(tb.alter.SQL))
+		for _, stmt := range tb.alter.SQL {
+			stmt = strings.TrimSpace(stmt)
+			if stmt == "" {
+				continue
+			}
+			if !strings.HasSuffix(stmt, ";") {
+				stmt += ";"
+			}
+			cleanSQLs = append(cleanSQLs, stmt)
+		}
+
+		reportTables = append(reportTables, ReportTableDiff{
+			Index:          idx + 1,
+			Name:           tb.table,
+			AlterType:      alterTypeStr,
+			Comment:        strings.TrimSpace(tb.alter.Comment),
+			RelationTables: relTables,
+			SyncStatus:     syncStatus,
+			SyncError:      syncErr,
+			Duration:       tb.timer.usedSecond(),
+			SQLs:           cleanSQLs,
+			RawSQLBlock:    tb.alter.String(),
+			SourceSchema:   srcRaw,
+			DestSchema:     dstRaw,
+			SchemaAfter:    tb.schemaAfter,
+			DiffRows:       computeSchemaDiff(dstRaw, srcRaw),
+			Tags:           tags,
+			CommentOnly:    commentOnly,
+			HasWarning:     hasWarn,
+			HasDanger:      hasDanger,
+		})
+	}
+
+	checkedCount := len(sortedChecked)
+	if checkedCount == 0 && len(reportTables) > 0 {
+		checkedCount = len(reportTables)
+	}
+
+	return &ReportData{
+		Meta: ReportMeta{
+			Version:            Version,
+			Source:             dsnShort(cfg.SourceDSN),
+			Dest:               dsnShort(cfg.DestDSN),
+			SourceDB:           dsnDBName(cfg.SourceDSN),
+			DestDB:             dsnDBName(cfg.DestDSN),
+			ConfigPath:         cfg.ConfigPath,
+			ReportPath:         reportPath,
+			HostName:           hostName,
+			StartTime:          s.timer.start.Format(timeFormatStd),
+			EndTime:            s.timer.end.Format(timeFormatStd),
+			Duration:           s.timer.usedSecond(),
+			Sync:               cfg.Sync,
+			Drop:               cfg.Drop,
+			FieldOrder:         cfg.FieldOrder,
+			SingleSchemaChange: cfg.SingleSchemaChange,
+			CheckedCount:       checkedCount,
+			ChangedCount:       len(reportTables),
+			ChangedTableCount:  len(changedTableSet),
+			UnchangedCount:     unchangedCount,
+			ExtraDestCount:     len(sortedExtra),
+			FailedCount:        s.alterFailedNum(),
+			CreateCount:        createCount,
+			AlterCount:         alterCount,
+			DropCount:          dropCount,
+		},
+		CheckedTables:  sortedChecked,
+		Tables:         reportTables,
+		ExtraDestItems: sortedExtra,
+	}
+}
+
+// toHTML renders a lightweight script-free HTML body for email notifications.
 func (s *statics) toHTML() string {
 	code := "<h2>运行结果</h2>\n"
 	code += "<h3>Tables</h3>\n"
@@ -71,7 +249,7 @@ func (s *statics) toHTML() string {
 	for idx, tb := range s.tables {
 		code += "<tr>"
 		code += "<td>" + strconv.Itoa(idx+1) + "</td>\n"
-		code += "<td><a href='#detail_" + tb.table + "'>" + tb.table + "</a></td>\n"
+		code += "<td><a href='#detail_" + html.EscapeString(tb.table) + "'>" + html.EscapeString(tb.table) + "</a></td>\n"
 		code += "<td>"
 		if s.Config.Sync {
 			if tb.alterRet == nil {
@@ -88,7 +266,7 @@ func (s *statics) toHTML() string {
 	}
 	code += "</tbody></table>\n<h3>SQLs</h3>\n<pre>"
 	for _, tb := range s.tables {
-		code += "<a name='detail_" + tb.table + "'></a>"
+		code += "<a name='detail_" + html.EscapeString(tb.table) + "'></a>"
 		code += html.EscapeString(tb.alter.String()) + "\n\n"
 	}
 	code += "</pre>\n\n"
@@ -107,12 +285,12 @@ func (s *statics) toHTML() string {
 	for idx, tb := range s.tables {
 		code += "<tr>"
 		code += "<th rowspan=2>" + strconv.Itoa(idx+1) + "</th>\n"
-		code += "<td rowspan=2>" + tb.table + "<br/><br/>"
+		code += "<td rowspan=2>" + html.EscapeString(tb.table) + "<br/><br/>"
 		if s.Config.Sync {
 			if tb.alterRet == nil {
 				code += "<font color=green>成功</font>"
 			} else {
-				code += "<font color=red>失败：" + tb.alterRet.Error() + "</font>"
+				code += "<font color=red>失败：" + html.EscapeString(tb.alterRet.Error()) + "</font>"
 			}
 		} else {
 			code += "未同步"
@@ -137,7 +315,7 @@ func (s *statics) toHTML() string {
 
 		code += "<tr>\n"
 		code += "<td valign=top><b>请在目标库执行如下 SQL:</b><br/>"
-		code += htmlPre(strings.Join(tb.alter.SQL, ","))
+		code += htmlPre(strings.Join(tb.alter.SQL, "\n\n"))
 		code += "</td>\n"
 		code += "<td valign=top>"
 		if s.Config.Sync {
@@ -162,79 +340,143 @@ func (s *statics) alterFailedNum() int {
 
 func (s *statics) sendMailNotice(cfg *Config) {
 	alterTotal := len(s.tables)
-	if alterTotal < 1 {
-		writeHTMLResult("no table change")
-		log.Println("no table change, skip send mail")
-		return
-	}
-	title := "[mysql_schema_sync][" + dsnShort(cfg.DestDSN) + "]" + strconv.Itoa(alterTotal) + "张表发生变化"
-	body := `
-<style>
-.tb_1,.tb_1 td,.tb_1 th{border: 1px solid;border-collapse: collapse;}
-.tb_1 thead{ background-color: #e0e0e0;}
-</style>`
+	reportPath := resolveHTMLReportPath(cfg)
 
+	title := "[mysql_schema_sync][" + dsnShort(cfg.DestDSN) + "]"
+	if alterTotal < 1 {
+		title += "无表结构变化"
+	} else {
+		title += strconv.Itoa(alterTotal) + "张表发生变化"
+	}
 	if !s.Config.Sync {
 		title += "[preview]"
-		body += "<font color=red>所有 SQL 均未执行!</font>\n"
 	}
-
-	hostName, _ := os.Hostname()
-	body += "<h2>任务信息</h2>\n<pre>"
-	body += " 数据源：" + dsnShort(cfg.SourceDSN) + "\n"
-	body += "   目标：" + dsnShort(cfg.DestDSN) + "\n"
-	body += " 有变化：" + strconv.Itoa(len(s.tables)) + " 张表/条语句\n"
-	body += "<font color=green>是否同步：" + fmt.Sprintf("%t", s.Config.Sync) + "</font>\n"
 	if s.Config.Sync {
-		fn := s.alterFailedNum()
-		body += "<font color=red>失败数 : " + strconv.Itoa(fn) + "</font>\n"
-		if fn > 0 {
+		if fn := s.alterFailedNum(); fn > 0 {
 			title += " [失败-" + strconv.Itoa(fn) + "]"
 		}
 	}
-	body += "\n"
-	body += "  主机名： " + hostName + "\n"
-	body += "开始时间： " + s.timer.start.Format(timeFormatStd) + "\n"
-	body += "截止时间： " + s.timer.end.Format(timeFormatStd) + "\n"
-	body += "运行耗时： " + s.timer.usedSecond() + "\n"
 
-	body += "</pre>\n"
-	body += s.toHTML()
+	// Always generate the full interactive Vue 3 HTML report (even when zero tables changed).
+	reportData := s.buildReportData(cfg, reportPath)
+	reportHTML, err := renderReportHTML(reportData, title)
+	if err != nil {
+		log.Println("render html report failed:", err)
+	} else {
+		writeHTMLResultTo(reportPath, reportHTML)
+		if cfg.OpenReport {
+			openReportFile(reportPath)
+		}
+	}
 
-	writeHTMLResult(body)
+	if alterTotal < 1 {
+		log.Println("no table change, skip send mail")
+		if cfg.HTTPAddress != "" {
+			startWebServer(cfg.HTTPAddress, reportPath)
+		}
+		return
+	}
+
 	if cfg.Email != nil {
+		body := `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+.tb_1,.tb_1 td,.tb_1 th{border: 1px solid;border-collapse: collapse;}
+.tb_1 thead{ background-color: #e0e0e0;}
+</style></head><body>`
+
+		if !s.Config.Sync {
+			body += "<font color=red>所有 SQL 均未执行!</font>\n"
+		}
+
+		hostName, _ := os.Hostname()
+		body += "<h2>任务信息</h2>\n<pre>"
+		body += " 数据源：" + html.EscapeString(dsnShort(cfg.SourceDSN)) + "\n"
+		body += "   目标：" + html.EscapeString(dsnShort(cfg.DestDSN)) + "\n"
+		body += " 有变化：" + strconv.Itoa(len(s.tables)) + " 张表/条语句\n"
+		body += "<font color=green>是否同步：" + fmt.Sprintf("%t", s.Config.Sync) + "</font>\n"
+		if s.Config.Sync {
+			fn := s.alterFailedNum()
+			body += "<font color=red>失败数 : " + strconv.Itoa(fn) + "</font>\n"
+		}
+		body += "\n"
+		body += "  主机名： " + html.EscapeString(hostName) + "\n"
+		body += "开始时间： " + s.timer.start.Format(timeFormatStd) + "\n"
+		body += "截止时间： " + s.timer.end.Format(timeFormatStd) + "\n"
+		body += "运行耗时： " + s.timer.usedSecond() + "\n"
+		body += "</pre>\n"
+		body += s.toHTML()
+		body += "</body></html>"
+
 		cfg.Email.SendMail(title, body)
 	}
+
 	if cfg.HTTPAddress != "" {
-		startWebServer(cfg.HTTPAddress)
+		startWebServer(cfg.HTTPAddress, reportPath)
 	}
 }
 
-func startWebServer(addr string) {
-	fp := filepath.Join(os.TempDir(), "mysql-schema-sync_last.html")
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		bf, err := os.ReadFile(fp)
-		if err != nil {
-			http.NotFoundHandler().ServeHTTP(w, r)
+func startWebServer(addr string, reportPath string) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
 			return
 		}
+		bf, err := os.ReadFile(reportPath)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(bf)
 	})
 	log.Printf("http://%s", addr)
 	log.Println("Press Ctrl-C to terminate the program")
 	ser := &http.Server{
-		Addr: addr,
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	log.Println(ser.ListenAndServe())
 }
 
-func writeHTMLResult(str string) {
-	fp := filepath.Join(os.TempDir(), "mysql-schema-sync_last.html")
-	if len(htmlResultPath) > 0 {
-		fp = htmlResultPath
+// writeHTMLResultTo writes the report atomically with 0600 permissions to avoid world-readable leaks
+// and symlink overwrite attacks in shared temporary directories.
+func writeHTMLResultTo(fp string, str string) error {
+	dir := filepath.Dir(fp)
+	tmpFile, err := os.CreateTemp(dir, ".mysql-schema-sync-*.tmp")
+	if err != nil {
+		log.Println("html result:", fp, err)
+		return err
 	}
-	err := os.WriteFile(fp, []byte(str), 0666)
-	log.Println("html result:", fp, err)
+	tmpPath := tmpFile.Name()
+	cleanup := func() {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmpFile.Chmod(0600); err != nil {
+		cleanup()
+		log.Println("html result:", fp, err)
+		return err
+	}
+	if _, err := tmpFile.WriteString(str); err != nil {
+		cleanup()
+		log.Println("html result:", fp, err)
+		return err
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		log.Println("html result:", fp, err)
+		return err
+	}
+	if err := os.Rename(tmpPath, fp); err != nil {
+		_ = os.Remove(tmpPath)
+		log.Println("html result:", fp, err)
+		return err
+	}
+	log.Println("html result:", fp, nil)
+	return nil
 }
 
 func init() {

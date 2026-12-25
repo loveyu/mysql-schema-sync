@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__REPORT_TITLE__</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --surface-muted: #f3f5f8;
+  --border: #d8dee4;
+  --border-subtle: #eaeef2;
+  --text: #1f2328;
+  --text-secondary: #59636e;
+  --text-muted: #818b98;
+  --primary: #0969da;
+  --primary-soft: #ddf4ff;
+  --success: #1a7f37;
+  --success-soft: #dafbe1;
+  --warn: #9a6700;
+  --warn-soft: #fff8c5;
+  --danger: #cf222e;
+  --danger-soft: #ffebe9;
+  --code-bg: #f6f8fa;
+  --diff-add-bg: #e6ffec;
+  --diff-add-hl: #abf2bc;
+  --diff-del-bg: #ffebe9;
+  --diff-del-hl: #ffcecb;
+  --diff-mod-left-bg: #fff1f0;
+  --diff-mod-right-bg: #ecfdf3;
+  --shadow-sm: 0 1px 2px rgba(31, 35, 40, 0.05);
+  --shadow-md: 0 4px 12px rgba(31, 35, 40, 0.08);
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-muted: #1c2128;
+  --border: #30363d;
+  --border-subtle: #21262d;
+  --text: #e6edf3;
+  --text-secondary: #9198a1;
+  --text-muted: #6e7681;
+  --primary: #4493f8;
+  --primary-soft: rgba(56, 139, 253, 0.15);
+  --success: #3fb950;
+  --success-soft: rgba(46, 160, 67, 0.16);
+  --warn: #d29922;
+  --warn-soft: rgba(187, 128, 9, 0.18);
+  --danger: #f85149;
+  --danger-soft: rgba(248, 81, 73, 0.16);
+  --code-bg: #0d1117;
+  --diff-add-bg: rgba(46, 160, 67, 0.15);
+  --diff-add-hl: rgba(46, 160, 67, 0.42);
+  --diff-del-bg: rgba(248, 81, 73, 0.15);
+  --diff-del-hl: rgba(248, 81, 73, 0.42);
+  --diff-mod-left-bg: rgba(248, 81, 73, 0.12);
+  --diff-mod-right-bg: rgba(46, 160, 67, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+input[type="checkbox"] { accent-color: var(--primary); cursor: pointer; }
+[v-cloak] { display: none; }
+
+.app-shell { max-width: 1600px; margin: 0 auto; padding: 18px 20px 48px; }
+
+/* Header */
+.topbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 18px; box-shadow: var(--shadow-sm); margin-bottom: 14px;
+}
+.topbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Badges & Buttons */
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap; border: 1px solid transparent;
+}
+.badge-primary { background: var(--primary-soft); color: var(--primary); }
+.badge-success { background: var(--success-soft); color: var(--success); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-danger { background: var(--danger-soft); color: var(--danger); }
+.badge-neutral { background: var(--surface-muted); color: var(--text-secondary); border-color: var(--border-subtle); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 500;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-muted); border-color: var(--text-muted); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.btn-primary:hover { filter: brightness(1.08); background: var(--primary); border-color: var(--primary); }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+.btn-ghost:hover { background: var(--surface-muted); color: var(--text); }
+
+/* Flow bar */
+.flow-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 18px; margin-bottom: 14px; box-shadow: var(--shadow-sm);
+}
+.flow-endpoints {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: stretch;
+}
+.endpoint-box {
+  background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 10px 12px;
+  min-width: 0; display: flex; flex-direction: column; justify-content: center;
+}
+.endpoint-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 4px; }
+.endpoint-dsn { font-family: var(--mono); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; word-break: normal; color: var(--text); }
+.flow-arrow { font-size: 20px; color: var(--primary); font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.meta-row {
+  display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-secondary);
+}
+.meta-row code { font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--surface-muted); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+/* KPI Grid */
+.kpi-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px;
+}
+.kpi-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 15px; box-shadow: var(--shadow-sm); min-width: 0;
+}
+.kpi-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+.kpi-value { font-size: 24px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+/* Empty (Zero Diff) State */
+.zero-state {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 34px 20px; text-align: center; margin-bottom: 16px; box-shadow: var(--shadow-sm);
+}
+.zero-icon {
+  width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 50%;
+  background: var(--success-soft); color: var(--success);
+  display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700;
+}
+.zero-title { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
+.zero-desc { color: var(--text-secondary); margin: 0; font-size: 13px; }
+
+/* Main Workspace */
+.workspace { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; align-items: start; }
+.workspace > main { min-width: 0; }
+
+/* Sidebar */
+.sidebar {
+  position: sticky; top: 14px; max-height: calc(100vh - 28px);
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); overflow: hidden;
+}
+.sidebar-head { padding: 12px; border-bottom: 1px solid var(--border-subtle); }
+.search-input {
+  width: 100%; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface-muted); color: var(--text); font-size: 13px; outline: none;
+}
+.search-input:focus { border-color: var(--primary); background: var(--surface); }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.pill {
+  padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary); cursor: pointer;
+}
+.pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.select-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 7px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-muted);
+  font-size: 12px;
+}
+.link-btn { background: none; border: none; color: var(--primary); cursor: pointer; font-size: 12px; padding: 2px 4px; font-weight: 500; }
+.link-btn:hover { text-decoration: underline; }
+.sidebar-list { overflow-y: auto; padding: 6px; flex: 1; }
+.nav-item {
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px;
+  cursor: pointer; transition: background 0.12s;
+}
+.nav-item:hover { background: var(--surface-muted); }
+.nav-name {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.type-dot {
+  font-size: 10px; font-weight: 700; width: 18px; height: 18px; border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.type-create { background: var(--success-soft); color: var(--success); }
+.type-alter { background: var(--primary-soft); color: var(--primary); }
+.type-drop { background: var(--danger-soft); color: var(--danger); }
+.risk-pip { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.risk-danger { background: var(--danger); }
+.risk-warn { background: var(--warn); }
+
+/* Panels & Cards */
+.panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); margin-bottom: 14px; overflow: hidden; min-width: 0;
+}
+.panel-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--surface-muted);
+}
+.panel-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.panel-body { padding: 14px 16px; }
+
+.sql-box {
+  margin: 0; padding: 12px 14px; background: var(--code-bg); border: 1px solid var(--border-subtle);
+  border-radius: 8px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55;
+  overflow-x: auto; white-space: pre; max-height: 380px; overflow-y: auto; max-width: 100%;
+}
+
+/* Table Card */
+.table-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-sm); margin-bottom: 14px; overflow: hidden; scroll-margin-top: 16px; min-width: 0;
+}
+.table-card-head {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 16px; background: var(--surface-muted); border-bottom: 1px solid var(--border-subtle);
+}
+.table-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.table-name { font-family: var(--mono); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.tags-strip {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 16px;
+  border-bottom: 1px solid var(--border-subtle); background: var(--surface);
+}
+.tag-detail-list {
+  margin: 0; padding: 8px 16px 10px 32px; border-bottom: 1px solid var(--border-subtle);
+  background: var(--warn-soft); color: var(--text); font-size: 12px;
+}
+.tag-detail-list li { margin: 2px 0; }
+
+/* View Tabs */
+.view-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 16px; border-bottom: 1px solid var(--border-subtle);
+}
+.tabs { display: inline-flex; flex-wrap: wrap; background: var(--surface-muted); padding: 3px; border-radius: 8px; gap: 2px; }
+.tab-btn {
+  border: none; background: transparent; color: var(--text-secondary); font-size: 12px; font-weight: 600;
+  padding: 5px 10px; border-radius: 6px; cursor: pointer;
+}
+.tab-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+/* Diff Table */
+.diff-wrap { overflow-x: auto; max-width: 100%; min-width: 0; }
+.diff-table {
+  width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12.5px; line-height: 1.5;
+  table-layout: fixed;
+}
+.diff-table.diff-split { min-width: 680px; }
+.diff-table th {
+  text-align: left; padding: 6px 10px; font-family: var(--sans); font-size: 12px; font-weight: 600;
+  color: var(--text-secondary); background: var(--surface-muted); border-bottom: 1px solid var(--border);
+}
+.diff-table td {
+  padding: 2px 8px; vertical-align: top; border-bottom: 1px solid var(--border-subtle);
+  overflow-wrap: break-word; word-break: normal; white-space: pre-wrap;
+}
+.diff-ln {
+  width: 42px; text-align: right; color: var(--text-muted); user-select: none;
+  border-right: 1px solid var(--border-subtle); background: var(--surface-muted);
+}
+.diff-sign { width: 22px; text-align: center; user-select: none; font-weight: 700; }
+.diff-mid-sep { border-left: 1px solid var(--border); }
+.row-add .cell-right { background: var(--diff-add-bg); }
+.row-del .cell-left { background: var(--diff-del-bg); }
+.row-modify .cell-left { background: var(--diff-mod-left-bg); }
+.row-modify .cell-right { background: var(--diff-mod-right-bg); }
+.row-ellipsis td {
+  background: var(--surface-muted); color: var(--text-muted); text-align: center;
+  font-family: var(--sans); font-size: 11.5px; padding: 4px 8px;
+}
+.hl-del { background: var(--diff-del-hl); border-radius: 3px; padding: 0 1px; }
+.hl-add { background: var(--diff-add-hl); border-radius: 3px; padding: 0 1px; }
+.row-uni-add td { background: var(--diff-add-bg); }
+.row-uni-del td { background: var(--diff-del-bg); }
+.diff-empty { padding: 18px 16px; color: var(--text-muted); font-size: 13px; text-align: center; }
+
+/* Raw DDL side by side */
+.raw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px; }
+.raw-col { min-width: 0; }
+.raw-col h4 { margin: 0 0 6px; font-size: 12px; color: var(--text-secondary); }
+
+/* Extra Dest: Desktop Table + Mobile Cards */
+.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.data-table th, .data-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.data-table th { background: var(--surface-muted); color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.data-table code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; word-break: normal; }
+.extra-card-list { display: none; padding: 12px; gap: 10px; flex-direction: column; }
+.extra-card {
+  background: var(--surface-muted); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.extra-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.extra-card-row { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.extra-card-row code { font-family: var(--mono); color: var(--text); }
+.extra-sql-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; }
+.extra-sql-row code {
+  flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; background: var(--code-bg);
+  border: 1px solid var(--border-subtle); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere;
+}
+
+.chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.table-chip {
+  font-family: var(--mono); font-size: 12px; padding: 4px 9px; border-radius: 6px;
+  background: var(--surface-muted); border: 1px solid var(--border-subtle); color: var(--text);
+}
+
+/* Toast */
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 999;
+  background: #1f2328; color: #fff; padding: 9px 15px; border-radius: 8px;
+  font-size: 13px; font-weight: 500; box-shadow: var(--shadow-md);
+}
+[data-theme="dark"] .toast { background: #e6edf3; color: #0d1117; }
+
+.check-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); cursor: pointer; user-select: none; }
+
+@media (max-width: 1024px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { position: static; max-height: 280px; }
+  .flow-endpoints { grid-template-columns: minmax(0, 1fr); }
+  .flow-arrow { transform: rotate(90deg); padding: 2px 0; }
+  .raw-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 768px) {
+  .app-shell { padding: 12px 12px 36px; }
+  .extra-table-wrap { display: none; }
+  .extra-card-list { display: flex; }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-card { padding: 10px 12px; }
+  .kpi-value { font-size: 20px; }
+  .topbar { padding: 12px 14px; }
+  .flow-card { padding: 12px 14px; }
+  .panel-head, .table-card-head { padding: 10px 12px; }
+  .panel-body { padding: 12px; }
+}
+</style>
+</head>
+<body>
+<div id="app" class="app-shell" v-cloak>
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>MySQL Schema Sync</span>
+      </div>
+      <span v-if="!meta.sync" class="badge badge-warn">只读预览 · 未执行 SQL</span>
+      <span v-else-if="meta.failed_count > 0" class="badge badge-danger">已同步 · 失败 {{ meta.failed_count }}</span>
+      <span v-else class="badge badge-success">已同步 · 全部成功</span>
+      <span v-if="meta.drop" class="badge badge-danger">已开启 -drop</span>
+      <span v-if="meta.field_order" class="badge badge-neutral">校验列顺序</span>
+      <span v-if="meta.single_schema_change" class="badge badge-neutral">单语句拆分</span>
+    </div>
+    <div class="topbar-actions">
+      <button v-if="tables.length > 0" class="btn btn-sm" :disabled="selectedTables.length === 0" @click="copySelectedSQL">
+        复制已选 SQL ({{ selectedTables.length }})
+      </button>
+      <button v-if="tables.length > 0" class="btn btn-sm" :disabled="selectedTables.length === 0" @click="downloadSelectedSQL">
+        导出 .sql
+      </button>
+      <button class="btn btn-sm" @click="toggleTheme">
+        {{ theme === 'dark' ? '亮色主题' : '暗色主题' }}
+      </button>
+    </div>
+  </header>
+
+  <!-- Source -> Dest Flow -->
+  <section class="flow-card">
+    <div class="flow-endpoints">
+      <div class="endpoint-box">
+        <div class="endpoint-label">数据源 Source（期望结构）</div>
+        <div class="endpoint-dsn">{{ meta.source }}</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="endpoint-box">
+        <div class="endpoint-label">目标库 Dest（待检查 / 待同步）</div>
+        <div class="endpoint-dsn">{{ meta.dest }}</div>
+      </div>
+    </div>
+    <div class="meta-row">
+      <span v-if="meta.config_path">配置：<code>{{ meta.config_path }}</code></span>
+      <span>主机：<code>{{ meta.host_name }}</code></span>
+      <span>时间：{{ meta.start_time }} ~ {{ meta.end_time }}</span>
+      <span>耗时：<b>{{ meta.duration }}</b></span>
+      <span>版本：<code>{{ meta.version }}</code></span>
+    </div>
+  </section>
+
+  <!-- KPI Summary -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">已检查表总数</div>
+      <div class="kpi-value">{{ meta.checked_count }}</div>
+      <div class="kpi-sub">无差异 {{ meta.unchanged_count }} 张</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">有差异表</div>
+      <div class="kpi-value" :style="{ color: meta.changed_count > 0 ? 'var(--primary)' : 'var(--success)' }">{{ displayChangedTables }}</div>
+      <div class="kpi-sub">
+        新建 {{ meta.create_count }} · 修改 {{ meta.alter_count }} · 删除 {{ meta.drop_count }}
+        <template v-if="meta.single_schema_change && meta.changed_count !== displayChangedTables">（共 {{ meta.changed_count }} 条语句）</template>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">风险提醒项</div>
+      <div class="kpi-value" :style="{ color: riskTableCount > 0 ? 'var(--warn)' : 'var(--text)' }">{{ riskTableCount }}</div>
+      <div class="kpi-sub">含告警 / DROP / 重复索引</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">目标库多出项</div>
+      <div class="kpi-value" :style="{ color: meta.extra_dest_count > 0 ? 'var(--warn)' : 'var(--text)' }">{{ meta.extra_dest_count }}</div>
+      <div class="kpi-sub">{{ meta.drop ? '已开启 -drop（不自动删表）' : '只读核对，未入同步 SQL' }}</div>
+    </div>
+  </section>
+
+  <!-- Zero Diff State -->
+  <section v-if="tables.length === 0" class="zero-state">
+    <div class="zero-icon">✓</div>
+    <h2 class="zero-title">表结构完全一致，无待同步差异</h2>
+    <p class="zero-desc">
+      本次共检查 {{ meta.checked_count }} 张表，数据源与目标库无新增或修改差异。
+      <span v-if="extraDestItems.length > 0">（下方检测到 {{ extraDestItems.length }} 处目标库多出项可供核对）</span>
+    </p>
+  </section>
+
+  <!-- Main Workspace (when there are diffs) -->
+  <div v-else class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <input class="search-input" v-model.trim="keyword" placeholder="搜索表名..." />
+        <div class="filter-pills">
+          <button class="pill" :class="{ active: typeFilter === 'all' }" @click="typeFilter = 'all'">全部 ({{ tables.length }})</button>
+          <button v-if="meta.create_count" class="pill" :class="{ active: typeFilter === 'create' }" @click="typeFilter = 'create'">新建 ({{ meta.create_count }})</button>
+          <button v-if="meta.alter_count" class="pill" :class="{ active: typeFilter === 'alter' }" @click="typeFilter = 'alter'">修改 ({{ meta.alter_count }})</button>
+          <button v-if="meta.drop_count" class="pill" :class="{ active: typeFilter === 'drop' }" @click="typeFilter = 'drop'">删除 ({{ meta.drop_count }})</button>
+          <button v-if="riskTableCount" class="pill" :class="{ active: typeFilter === 'risk' }" @click="typeFilter = 'risk'">风险 ({{ riskTableCount }})</button>
+        </div>
+      </div>
+      <div class="select-bar">
+        <span>已选 <b>{{ selectedTables.length }}</b>/{{ tables.length }}</span>
+        <div>
+          <button class="link-btn" @click="selectAll">全选</button>
+          <button class="link-btn" @click="selectExcludeCommentOnly" title="取消仅注释变更的项">去仅注释</button>
+          <button class="link-btn" @click="selectNone">清空</button>
+        </div>
+      </div>
+      <div class="sidebar-list">
+        <div v-for="tb in filteredTables" :key="tb.index" class="nav-item" @click="scrollToTable(tb.index)">
+          <input type="checkbox" :checked="selectedSet[tb.index]" @click.stop="toggleSelect(tb.index)" />
+          <span class="type-dot" :class="'type-' + tb.alter_type">{{ typeShort(tb.alter_type) }}</span>
+          <span class="nav-name" :title="tb.name">{{ tb.name }}</span>
+          <span v-if="tb.has_danger" class="risk-pip risk-danger" title="含高危操作"></span>
+          <span v-else-if="tb.has_warning" class="risk-pip risk-warn" title="含风险提示"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Content -->
+    <main>
+      <!-- Selected SQL Workbench -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span>上线 SQL 汇总</span>
+            <span class="badge badge-primary">已勾选 {{ selectedTables.length }} 项</span>
+          </div>
+          <div class="topbar-actions">
+            <label class="check-label">
+              <input type="checkbox" v-model="includeSQLComments" /> 包含表头注释
+            </label>
+            <button class="btn btn-primary btn-sm" :disabled="selectedTables.length === 0" @click="copySelectedSQL">复制已选 SQL</button>
+            <button class="btn btn-sm" :disabled="selectedTables.length === 0" @click="downloadSelectedSQL">导出 .sql</button>
+            <button class="btn btn-ghost btn-sm" @click="workbenchExpanded = !workbenchExpanded">
+              {{ workbenchExpanded ? '收起' : '展开' }}
+            </button>
+          </div>
+        </div>
+        <div v-show="workbenchExpanded" class="panel-body">
+          <pre v-if="combinedSQL" class="sql-box">{{ combinedSQL }}</pre>
+          <div v-else style="color: var(--text-muted); font-size: 13px;">当前未勾选任何项，请在左侧勾选需要上线的变更。</div>
+        </div>
+      </section>
+
+      <!-- Per-Table Diff Cards -->
+      <article v-for="tb in filteredTables" :key="tb.index" :id="'card-' + tb.index" class="table-card">
+        <div class="table-card-head">
+          <div class="table-title-wrap">
+            <input type="checkbox" :checked="selectedSet[tb.index]" @change="toggleSelect(tb.index)" />
+            <span class="badge badge-neutral">#{{ tb.index }}</span>
+            <span class="table-name">{{ tb.name }}</span>
+            <span class="badge" :class="alterTypeBadgeClass(tb.alter_type)">{{ alterTypeLabel(tb.alter_type) }}</span>
+            <span v-if="tb.sync_status === 'success'" class="badge badge-success">同步成功</span>
+            <span v-else-if="tb.sync_status === 'failed'" class="badge badge-danger">同步失败</span>
+            <span v-else class="badge badge-neutral">未同步</span>
+          </div>
+          <div class="topbar-actions">
+            <button class="btn btn-sm" @click="copyText(formatTableSQL(tb, false), '已复制 ' + tb.name + ' SQL')">复制 SQL</button>
+            <button class="btn btn-ghost btn-sm" @click="toggleCollapse(tb.index)">
+              {{ collapsedMap[tb.index] ? '展开' : '收起' }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Risk Tags -->
+        <div v-if="tb.tags && tb.tags.length > 0" class="tags-strip">
+          <span v-for="(tag, ti) in tb.tags" :key="ti" class="badge" :class="tagBadgeClass(tag.level)" :title="tag.detail">
+            {{ tag.label }}
+          </span>
+        </div>
+        <ul v-if="warningTagsOf(tb).length > 0" class="tag-detail-list">
+          <li v-for="(tag, ti) in warningTagsOf(tb)" :key="ti">
+            <b>{{ tag.label }}：</b>{{ tag.detail }}
+          </li>
+        </ul>
+        <div v-if="tb.sync_error" style="padding: 8px 16px; background: var(--danger-soft); color: var(--danger); font-family: var(--mono); font-size: 12px;">
+          执行错误：{{ tb.sync_error }}
+        </div>
+
+        <div v-show="!collapsedMap[tb.index]">
+          <div class="view-bar">
+            <div class="tabs">
+              <button class="tab-btn" :class="{ active: getViewMode(tb.index) === 'split' }" @click="setViewMode(tb.index, 'split')">并排 Diff</button>
+              <button class="tab-btn" :class="{ active: getViewMode(tb.index) === 'unified' }" @click="setViewMode(tb.index, 'unified')">统一 Diff</button>
+              <button class="tab-btn" :class="{ active: getViewMode(tb.index) === 'sql' }" @click="setViewMode(tb.index, 'sql')">生成 SQL</button>
+              <button class="tab-btn" :class="{ active: getViewMode(tb.index) === 'raw' }" @click="setViewMode(tb.index, 'raw')">原始 DDL</button>
+            </div>
+            <label v-if="getViewMode(tb.index) === 'split' || getViewMode(tb.index) === 'unified'" class="check-label">
+              <input type="checkbox" :checked="onlyChangedMap[tb.index]" @change="toggleOnlyChanged(tb.index)" /> 仅看变更行（含上下文）
+            </label>
+          </div>
+
+          <!-- Split Diff -->
+          <div v-if="getViewMode(tb.index) === 'split'" class="diff-wrap">
+            <div v-if="visibleDiffRows(tb).length === 0" class="diff-empty">无文本行差异，请切换到「生成 SQL」或「原始 DDL」查看。</div>
+            <table v-else class="diff-table diff-split">
+              <thead>
+                <tr>
+                  <th style="width: 42px;">#</th>
+                  <th>目标库 Dest（当前）</th>
+                  <th style="width: 42px;" class="diff-mid-sep">#</th>
+                  <th>数据源 Source（期望）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="(row, ri) in visibleDiffRows(tb)" :key="ri">
+                  <tr v-if="row.type === 'ellipsis'" class="row-ellipsis">
+                    <td colspan="4">⋯ 已隐藏 {{ row.skipped }} 行未变更 DDL ⋯</td>
+                  </tr>
+                  <tr v-else :class="'row-' + row.type">
+                    <td class="diff-ln">{{ row.dest_line || '' }}</td>
+                    <td class="cell-left">
+                      <template v-if="row.dest_segs && row.dest_segs.length">
+                        <span v-for="(seg, si) in row.dest_segs" :key="si" :class="{ 'hl-del': seg.changed }">{{ seg.text }}</span>
+                      </template>
+                      <template v-else>{{ row.dest_text }}</template>
+                    </td>
+                    <td class="diff-ln diff-mid-sep">{{ row.source_line || '' }}</td>
+                    <td class="cell-right">
+                      <template v-if="row.source_segs && row.source_segs.length">
+                        <span v-for="(seg, si) in row.source_segs" :key="si" :class="{ 'hl-add': seg.changed }">{{ seg.text }}</span>
+                      </template>
+                      <template v-else>{{ row.source_text }}</template>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Unified Diff -->
+          <div v-else-if="getViewMode(tb.index) === 'unified'" class="diff-wrap">
+            <div v-if="visibleDiffRows(tb).length === 0" class="diff-empty">无文本行差异，请切换到「生成 SQL」或「原始 DDL」查看。</div>
+            <table v-else class="diff-table">
+              <thead>
+                <tr>
+                  <th style="width: 42px;">旧</th>
+                  <th style="width: 42px;">新</th>
+                  <th style="width: 24px;"></th>
+                  <th>DDL 变更</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="(row, ri) in visibleDiffRows(tb)" :key="ri">
+                  <tr v-if="row.type === 'ellipsis'" class="row-ellipsis">
+                    <td colspan="4">⋯ 已隐藏 {{ row.skipped }} 行未变更 DDL ⋯</td>
+                  </tr>
+                  <tr v-else-if="row.type === 'equal'">
+                    <td class="diff-ln">{{ row.dest_line }}</td>
+                    <td class="diff-ln">{{ row.source_line }}</td>
+                    <td class="diff-sign"></td>
+                    <td>{{ row.source_text }}</td>
+                  </tr>
+                  <tr v-if="row.type === 'del' || row.type === 'modify'" class="row-uni-del">
+                    <td class="diff-ln">{{ row.dest_line }}</td>
+                    <td class="diff-ln"></td>
+                    <td class="diff-sign" style="color: var(--danger);">-</td>
+                    <td>
+                      <template v-if="row.dest_segs && row.dest_segs.length">
+                        <span v-for="(seg, si) in row.dest_segs" :key="si" :class="{ 'hl-del': seg.changed }">{{ seg.text }}</span>
+                      </template>
+                      <template v-else>{{ row.dest_text }}</template>
+                    </td>
+                  </tr>
+                  <tr v-if="row.type === 'add' || row.type === 'modify'" class="row-uni-add">
+                    <td class="diff-ln"></td>
+                    <td class="diff-ln">{{ row.source_line }}</td>
+                    <td class="diff-sign" style="color: var(--success);">+</td>
+                    <td>
+                      <template v-if="row.source_segs && row.source_segs.length">
+                        <span v-for="(seg, si) in row.source_segs" :key="si" :class="{ 'hl-add': seg.changed }">{{ seg.text }}</span>
+                      </template>
+                      <template v-else>{{ row.source_text }}</template>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Generated SQL -->
+          <div v-else-if="getViewMode(tb.index) === 'sql'" class="panel-body">
+            <pre class="sql-box">{{ formatTableSQL(tb, false) }}</pre>
+          </div>
+
+          <!-- Raw DDL -->
+          <div v-else class="raw-grid">
+            <div class="raw-col">
+              <h4>目标库 Schema（当前 Dest）</h4>
+              <pre class="sql-box">{{ tb.dest_schema || '（目标库不存在该表）' }}</pre>
+            </div>
+            <div class="raw-col">
+              <h4>数据源 Schema（期望 Source）</h4>
+              <pre class="sql-box">{{ tb.source_schema || '（数据源不存在该表）' }}</pre>
+            </div>
+            <div v-if="meta.sync && tb.schema_after" class="raw-col" style="grid-column: 1 / -1;">
+              <h4>同步执行后目标库 Schema</h4>
+              <pre class="sql-box">{{ tb.schema_after }}</pre>
+            </div>
+          </div>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- Extra Destination Objects (Read-only when -drop is disabled) -->
+  <section v-if="extraDestItems.length > 0" class="panel" style="margin-top: 16px;">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span>目标库多出项（只读核对，未包含在上线 SQL 中）</span>
+        <span class="badge badge-warn">{{ extraDestItems.length }} 项</span>
+      </div>
+      <button class="btn btn-ghost btn-sm" @click="showExtraDest = !showExtraDest">
+        {{ showExtraDest ? '收起' : '展开' }}
+      </button>
+    </div>
+    <div v-show="showExtraDest">
+      <!-- Desktop Table -->
+      <div class="diff-wrap extra-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>表名</th>
+              <th>类型</th>
+              <th>对象名</th>
+              <th>目标库定义</th>
+              <th>参考清理 SQL</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, idx) in extraDestItems" :key="idx">
+              <td style="white-space: nowrap;"><code>{{ item.table }}</code></td>
+              <td style="white-space: nowrap;"><span class="badge badge-warn">{{ extraKindLabel(item.kind) }}</span></td>
+              <td><code>{{ item.name }}</code></td>
+              <td><code>{{ item.definition || '-' }}</code></td>
+              <td>
+                <div style="display: flex; align-items: flex-start; gap: 8px;">
+                  <code style="flex: 1;">{{ item.drop_sql }}</code>
+                  <button class="btn btn-sm" @click="copyText(item.drop_sql, '已复制参考 SQL')">复制</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- Mobile Card List -->
+      <div class="extra-card-list">
+        <div v-for="(item, idx) in extraDestItems" :key="idx" class="extra-card">
+          <div class="extra-card-head">
+            <code style="font-weight: 700; font-size: 13px;">{{ item.table }}</code>
+            <span class="badge badge-warn">{{ extraKindLabel(item.kind) }}</span>
+          </div>
+          <div class="extra-card-row">对象：<code>{{ item.name }}</code></div>
+          <div v-if="item.definition" class="extra-card-row">说明：<code>{{ item.definition }}</code></div>
+          <div class="extra-sql-row">
+            <code>{{ item.drop_sql }}</code>
+            <button class="btn btn-sm" @click="copyText(item.drop_sql, '已复制参考 SQL')">复制</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Unchanged Checked Tables -->
+  <section v-if="unchangedTables.length > 0" class="panel" style="margin-top: 14px;">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span>已检查且无差异的表</span>
+        <span class="badge badge-success">{{ unchangedTables.length }} 张</span>
+      </div>
+      <button class="btn btn-ghost btn-sm" @click="showUnchanged = !showUnchanged">
+        {{ showUnchanged ? '收起' : '展开' }}
+      </button>
+    </div>
+    <div v-show="showUnchanged" class="panel-body">
+      <div class="chip-grid">
+        <span v-for="tb in unchangedTables" :key="tb.name" class="table-chip">{{ tb.name }}</span>
+      </div>
+    </div>
+  </section>
+
+  <div v-if="toastMsg" class="toast">{{ toastMsg }}</div>
+</div>
+
+<script id="report-data" type="application/json">__REPORT_DATA_JSON__</script>
+<script>/*__VUE3_RUNTIME__*/</script>
+<script>
+(function () {
+  const { createApp, ref, reactive, computed, onMounted } = Vue;
+  const rawEl = document.getElementById('report-data');
+  const report = JSON.parse(rawEl ? rawEl.textContent : '{}');
+
+  createApp({
+    setup() {
+      const meta = report.meta || {};
+      const tables = report.tables || [];
+      const checkedTables = report.checked_tables || [];
+      const extraDestItems = report.extra_dest_items || [];
+
+      // Theme state
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      let savedTheme = '';
+      try { savedTheme = localStorage.getItem('mss_theme') || ''; } catch (e) {}
+      const theme = ref(savedTheme || (prefersDark ? 'dark' : 'light'));
+      const applyTheme = (t) => { document.documentElement.setAttribute('data-theme', t); };
+      const isNarrow = ref(window.innerWidth <= 768);
+      const onResize = () => { isNarrow.value = window.innerWidth <= 768; };
+      onMounted(() => {
+        applyTheme(theme.value);
+        window.addEventListener('resize', onResize);
+      });
+      const toggleTheme = () => {
+        theme.value = theme.value === 'dark' ? 'light' : 'dark';
+        applyTheme(theme.value);
+        try { localStorage.setItem('mss_theme', theme.value); } catch (e) {}
+      };
+
+      // Selection & filter states
+      const keyword = ref('');
+      const typeFilter = ref('all');
+      const includeSQLComments = ref(false);
+      const workbenchExpanded = ref(true);
+      const showExtraDest = ref(extraDestItems.length > 0);
+      const showUnchanged = ref(tables.length === 0);
+
+      const selectedSet = reactive({});
+      const collapsedMap = reactive({});
+      const viewModeMap = reactive({});
+      const onlyChangedMap = reactive({});
+      tables.forEach((tb) => { selectedSet[tb.index] = true; });
+
+      const displayChangedTables = computed(() => meta.changed_table_count || meta.changed_count || 0);
+      const riskTableCount = computed(() => tables.filter((t) => t.has_warning || t.has_danger).length);
+      const unchangedTables = computed(() => checkedTables.filter((t) => t.status === 'unchanged'));
+
+      const filteredTables = computed(() => {
+        const kw = keyword.value.toLowerCase();
+        return tables.filter((tb) => {
+          if (kw && !tb.name.toLowerCase().includes(kw)) return false;
+          if (typeFilter.value === 'risk') return tb.has_warning || tb.has_danger;
+          if (typeFilter.value !== 'all' && tb.alter_type !== typeFilter.value) return false;
+          return true;
+        });
+      });
+
+      const selectedTables = computed(() => tables.filter((tb) => selectedSet[tb.index]));
+
+      const formatTableSQL = (tb, withHeader) => {
+        const pure = (tb.sqls || []).join('\n\n');
+        if (!withHeader) return pure;
+        return `-- Table: ${tb.name} (${tb.alter_type})\n${pure}`;
+      };
+
+      const combinedSQL = computed(() =>
+        selectedTables.value.map((tb) => formatTableSQL(tb, includeSQLComments.value)).join('\n\n')
+      );
+
+      const toggleSelect = (idx) => { selectedSet[idx] = !selectedSet[idx]; };
+      const selectAll = () => { tables.forEach((tb) => { selectedSet[tb.index] = true; }); };
+      const selectNone = () => { tables.forEach((tb) => { selectedSet[tb.index] = false; }); };
+      const selectExcludeCommentOnly = () => {
+        tables.forEach((tb) => { selectedSet[tb.index] = !tb.comment_only; });
+        showToast('已排除仅注释变更的项');
+      };
+
+      const toggleCollapse = (idx) => { collapsedMap[idx] = !collapsedMap[idx]; };
+      const getViewMode = (idx) => viewModeMap[idx] || (isNarrow.value ? 'unified' : 'split');
+      const setViewMode = (idx, mode) => { viewModeMap[idx] = mode; };
+      const toggleOnlyChanged = (idx) => { onlyChangedMap[idx] = !onlyChangedMap[idx]; };
+
+      const visibleDiffRows = (tb) => {
+        const rows = tb.diff_rows || [];
+        if (!onlyChangedMap[tb.index]) return rows;
+        const keep = new Set();
+        rows.forEach((r, i) => {
+          if (r.type !== 'equal') {
+            for (let k = Math.max(0, i - 2); k <= Math.min(rows.length - 1, i + 2); k++) keep.add(k);
+          }
+        });
+        if (keep.size === 0) return [];
+        const out = [];
+        let skipped = 0;
+        rows.forEach((r, i) => {
+          if (keep.has(i)) {
+            if (skipped > 0) {
+              out.push({ type: 'ellipsis', skipped });
+              skipped = 0;
+            }
+            out.push(r);
+          } else {
+            skipped++;
+          }
+        });
+        if (skipped > 0) out.push({ type: 'ellipsis', skipped });
+        return out;
+      };
+
+      const warningTagsOf = (tb) => (tb.tags || []).filter((t) => (t.level === 'warn' || t.level === 'danger') && t.detail);
+
+      const scrollToTable = (idx) => {
+        collapsedMap[idx] = false;
+        const el = document.getElementById('card-' + idx);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+
+      // Toast & clipboard (with file:// fallback)
+      const toastMsg = ref('');
+      let toastTimer = null;
+      const showToast = (msg) => {
+        toastMsg.value = msg;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastMsg.value = ''; }, 2200);
+      };
+
+      const copyText = (text, okMsg) => {
+        if (!text) return;
+        const fallbackCopy = () => {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast(okMsg || '已复制到剪贴板');
+          } catch (e) {
+            showToast('复制失败，请手动选中复制');
+          }
+          document.body.removeChild(ta);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(okMsg || '已复制到剪贴板')).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+      };
+
+      const copySelectedSQL = () => {
+        if (!combinedSQL.value) return;
+        copyText(combinedSQL.value, `已复制 ${selectedTables.value.length} 项 SQL`);
+      };
+
+      const downloadSelectedSQL = () => {
+        if (!combinedSQL.value) return;
+        const dbName = meta.dest_db || 'schema_sync';
+        const ts = (meta.start_time || '').replace(/[-: ]/g, '').slice(0, 14) || 'export';
+        const blob = new Blob([combinedSQL.value + '\n'], { type: 'text/sql;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${dbName}_sync_${ts}.sql`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已导出 SQL 文件');
+      };
+
+      const typeShort = (t) => ({ create: 'C', alter: 'A', drop: 'D' }[t] || '?');
+      const alterTypeLabel = (t) => ({ create: 'CREATE 新建', alter: 'ALTER 修改', drop: 'DROP 删除' }[t] || t);
+      const alterTypeBadgeClass = (t) => ({ create: 'badge-success', alter: 'badge-primary', drop: 'badge-danger' }[t] || 'badge-neutral');
+      const tagBadgeClass = (lvl) => ({ success: 'badge-success', info: 'badge-primary', warn: 'badge-warn', danger: 'badge-danger' }[lvl] || 'badge-neutral');
+      const extraKindLabel = (k) => ({ table: '表', column: '列', index: '索引', foreign_key: '外键' }[k] || k);
+
+      return {
+        meta, tables, extraDestItems, unchangedTables, displayChangedTables, riskTableCount,
+        theme, toggleTheme, keyword, typeFilter, includeSQLComments, workbenchExpanded, showExtraDest, showUnchanged,
+        selectedSet, collapsedMap, onlyChangedMap, filteredTables, selectedTables, combinedSQL,
+        toggleSelect, selectAll, selectNone, selectExcludeCommentOnly, toggleCollapse,
+        getViewMode, setViewMode, toggleOnlyChanged, visibleDiffRows, warningTagsOf, scrollToTable,
+        formatTableSQL, copyText, copySelectedSQL, downloadSelectedSQL, toastMsg,
+        typeShort, alterTypeLabel, alterTypeBadgeClass, tagBadgeClass, extraKindLabel
+      };
+    }
+  }).mount('#app');
+})();
+</script>
+</body>
+</html>

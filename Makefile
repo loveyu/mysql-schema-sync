@@ -9,11 +9,13 @@ CGO_ENABLED := 0
 
 LDFLAGS := -s -w
 
+SRC_FILES := $(shell find . -name '*.go') $(wildcard internal/assets/*)
+
 .PHONY: all install clean
 
 all: $(BINARY)
 
-$(BINARY): main.go go.mod
+$(BINARY): $(SRC_FILES) go.mod
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
 install: $(BINARY)

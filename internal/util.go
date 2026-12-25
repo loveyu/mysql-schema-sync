@@ -70,11 +70,25 @@ func htmlPre(str string) string {
 }
 
 func dsnShort(dsn string) string {
-	i := strings.Index(dsn, "@")
+	// Use LastIndex because passwords may contain '@'.
+	i := strings.LastIndex(dsn, "@")
 	if i < 1 {
 		return dsn
 	}
 	return dsn[i+1:]
+}
+
+func dsnDBName(dsn string) string {
+	short := dsnShort(dsn)
+	idx := strings.LastIndex(short, "/")
+	if idx < 0 || idx+1 >= len(short) {
+		return ""
+	}
+	dbPart := short[idx+1:]
+	if q := strings.Index(dbPart, "?"); q >= 0 {
+		dbPart = dbPart[:q]
+	}
+	return strings.TrimSpace(dbPart)
 }
 
 func errString(err error) string {
